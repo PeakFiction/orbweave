@@ -83,7 +83,7 @@ function enterFile(r){
   store.pending=false;store.conflict=false;
   clearTimeout(commitT);
   loadData(r.model);
-  hist=[];hi=-1;focusId=null;hoverId=null;editing=false;overlay=null;pathMode=false;searchHL=null;
+  hist=[];hi=-1;focusId=null;focusLinkId=null;linkEnds=null;hoverEdge=null;hoverId=null;editing=false;overlay=null;pathMode=false;searchHL=null;
   hidden.clear();relOff.clear();onlyStarred=false;viewMinImp=0;viewTags=[];activeLens='all';
   $('#panel').classList.remove('open');document.body.classList.remove('panel');renderOvl();
   setView('map');derive();seedPositions();settle(entries.length?120:10);fitAll(true);

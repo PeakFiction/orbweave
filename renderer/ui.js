@@ -21,7 +21,8 @@ function showConflict(){
 function hideConflict(){$('#toast').hidden=true;}
 function touch(e){e.updated=Date.now();}
 function afterRestore(){
-  if(focusId&&!byId.has(focusId))unfocus();else if(focusId)renderPanel();
+  if(focusLinkId){if(findLink(focusLinkId))renderPanel();else unfocus();}
+  else if(focusId&&!byId.has(focusId))unfocus();else if(focusId)renderPanel();
   renderHud();if(viewMode==='index')renderIndex();reheat(.1);
 }
 
@@ -82,14 +83,21 @@ $('#h-rellist').addEventListener('click',ev=>{
 let hist=[],hi=-1,pathMode=false;
 function focus(id,{push=true,edit=false,fly=true}={}){
   if(!byId.has(id))return;
-  focusId=id;editing=edit;pathMode=false;
+  focusId=id;focusLinkId=null;linkEnds=null;editing=edit;pathMode=false;
   if(overlay&&!overlay.nodes.has(id))clearOverlay();
   if(push){hist=hist.slice(0,hi+1);if(hist[hist.length-1]!==id)hist.push(id);hi=hist.length-1;}
   $('#panel').classList.add('open');document.body.classList.add('panel');
   recomputeVis();renderPanel();if(fly)flyToFocus();updateNav();need=true;
 }
+function focusLink(lid){
+  const f=findLink(lid),b=f&&byId.get(f.link.to);if(!f||!b)return;
+  focusId=null;editing=false;pathMode=false;focusLinkId=lid;linkEnds=[f.owner.id,b.id];
+  if(overlay)clearOverlay();
+  $('#panel').classList.add('open');document.body.classList.add('panel');
+  recomputeVis();renderPanel();flyToSet(new Set(linkEnds));need=true;
+}
 function unfocus(){
-  focusId=null;editing=false;pathMode=false;
+  focusId=null;focusLinkId=null;linkEnds=null;editing=false;pathMode=false;
   $('#panel').classList.remove('open');document.body.classList.remove('panel');recomputeVis();need=true;
 }
 function updateNav(){$('#b-back').disabled=hi<=0;$('#b-fwd').disabled=hi>=hist.length-1;}
@@ -365,7 +373,29 @@ function editHTML(e){
   ${sec('details','Details','status, contact, sources',details)}${sec('custom',esc(t.name)+' fields','',custom)}${sec('image','Picture','optional',image)}${sec('misc','Tags & options','',misc)}
   <div class="pfoot"><button class="btn ghost" data-act="del">Delete entry</button></div>`;
 }
+function linkHTML(f){
+  const {owner:a,link:l}=f,b=byId.get(l.to),r=R(l.rel),x={id:l.id,d:l.d||(l.d={})};
+  const opts=relations.map(rr=>`<option value="${esc(rr.id)}" ${rr.id===l.rel?'selected':''}>${esc(rr.name)}</option>`).join('');
+  const flds=(r.fields||[]).map(fl=>lfieldHTML(x,r,fl)).join('');
+  const setBtn=r.fields&&r.fields.length
+    ?`<button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">⚙ Change the details for “${esc(r.name)}” connections</button>`
+    :`<button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">＋ Add details (what moves, how, through what…) to “${esc(r.name)}” connections</button>`;
+  return `<div class="ptop"><span class="pill" style="--c:${r.color}"><i></i>Connection</span><span class="pact"><button class="x" data-act="close" aria-label="Close">✕</button></span></div>
+  <div class="lksent"><button class="cn" data-act="goto" data-id="${a.id}" style="--c:${nodeColor(a)}"><i class="dot"></i>${esc(label(a))}</button>
+    <span class="lkrel" style="--c:${r.color}">${esc(r.name)}</span>
+    <button class="cn" data-act="goto" data-id="${b.id}" style="--c:${nodeColor(b)}"><i class="dot"></i>${esc(label(b))}</button></div>
+  ${r.sym?'':`<div class="muted small" style="margin:2px 0 10px">Seen from the other side: ${esc(label(b))} ${esc(invName(r))} ${esc(label(a))}.</div>`}
+  <label class="l">Type of connection</label><select class="lrel f" data-lid="${l.id}" title="Type of connection">${opts}</select>
+  <div class="ldet lkdet" style="margin-top:12px">${flds}
+    <div class="lfld wide"><label class="lfl">Note</label><input class="lf" data-lid="${l.id}" data-f="note" placeholder="Anything else about this connection (optional)" value="${esc(l.note)}"></div>
+    <div class="lfld wide">${setBtn}</div></div>
+  <div class="pfoot"><button class="btn ghost" data-act="lunlink" data-lid="${l.id}">Remove this connection</button></div>`;
+}
 function renderPanel(){
+  if(focusLinkId){
+    const f=findLink(focusLinkId);if(!f||!byId.has(f.link.to)){unfocus();return;}
+    const body=$('#pbody'),st=body.scrollTop;body.innerHTML=linkHTML(f);body.scrollTop=st;return;
+  }
   const e=byId.get(focusId);if(!e){unfocus();return;}
   const body=$('#pbody'),st=body.scrollTop;
   body.innerHTML=editing?editHTML(e):readHTML(e);
@@ -394,6 +424,15 @@ panelEl.addEventListener('toggle',ev=>{const d=ev.target;if(d.dataset&&d.dataset
 function findLink(lid){for(const o of entries){const l=o.links.find(x=>x.id===lid);if(l)return {owner:o,link:l};}return null;}
 panelEl.addEventListener('input',ev=>{
   const e=byId.get(focusId),t=ev.target;
+  if(focusLinkId){
+    const f=findLink(t.dataset&&t.dataset.lid||focusLinkId);if(!f)return;
+    if(t.classList.contains('lrel')){f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();return;}
+    if(t.classList.contains('lf')){
+      if(t.dataset.fk){if(!f.link.d)f.link.d={};if(t.value)f.link.d[t.dataset.fk]=t.value;else delete f.link.d[t.dataset.fk];}else f.link[t.dataset.f]=t.value;
+      touch(f.owner);changedSoon(f.owner);
+    }
+    return;
+  }
   if(t.id==='f-path'){pathUpdate(t.value);return;}
   if(!e||!editing)return;
   const id=t.id;
@@ -428,6 +467,7 @@ panelEl.addEventListener('input',ev=>{
 panelEl.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;
   const e=byId.get(focusId),act=b.dataset.act;
+  if(!e&&!['goto','close','relset','lunlink'].includes(act))return;
   switch(act){
     case 'goto':focus(b.dataset.id);break;
     case 'close':clearOverlay();unfocus();break;
@@ -446,7 +486,7 @@ panelEl.addEventListener('click',ev=>{
     case 'urldel':e.urls.splice(+b.dataset.i,1);touch(e);renderPanel();commit();break;
     case 'imgpick':$('#file-img').click();break;
     case 'imgdel':e.image=null;touch(e);derive();renderPanel();commit();break;
-    case 'lunlink':{const f=findLink(b.dataset.lid);if(f){f.owner.links=f.owner.links.filter(l=>l.id!==b.dataset.lid);touch(f.owner);derive();renderPanel();reheat(.4);commit();}break;}
+    case 'lunlink':{const f=findLink(b.dataset.lid);if(f){f.owner.links=f.owner.links.filter(l=>l.id!==b.dataset.lid);touch(f.owner);derive();if(focusLinkId===b.dataset.lid)unfocus();else renderPanel();reheat(.4);commit();}break;}
     case 'pickconn':makeConn(e,b.dataset.id);break;
     case 'mkconn':
       newEntry({name:b.dataset.name,type:b.dataset.type,x:e.x+(Math.random()-.5)*120,y:e.y+(Math.random()-.5)*120},{focus:false}).then(n=>{if(n&&byId.has(e.id))makeConn(e,n.id);});break;

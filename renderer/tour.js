@@ -17,7 +17,7 @@ async function enterPractice(){
   practice=true;
   loadData(sampleModel());
   hidden.clear();relOff.clear();onlyStarred=false;viewMinImp=0;viewTags=[];activeLens='all';
-  focusId=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;hist=[];hi=-1;
+  focusId=null;focusLinkId=null;linkEnds=null;hoverEdge=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;hist=[];hi=-1;
   undoStack=[];redoStack=[];lastType='';lastRelSel='related|f';
   $('#panel').classList.remove('open');document.body.classList.remove('panel');
   setView('map');renderOvl();derive();seedPositions();settle(260);fitAll(true);renderHud();updateNav();
@@ -32,7 +32,7 @@ function leavePractice(){
   onlyStarred=s.onlyStarred;viewMinImp=s.viewMinImp;viewTags=s.viewTags;activeLens=s.activeLens;
   hist=s.hist;hi=s.hi;lastType=s.lastType;lastRelSel=s.lastRelSel;undoStack=s.undoStack;redoStack=s.redoStack;lastSnap=s.lastSnap;
   Object.assign(ix,s.ix);
-  focusId=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;
+  focusId=null;focusLinkId=null;linkEnds=null;hoverEdge=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;
   $('#panel').classList.remove('open');document.body.classList.remove('panel');
   reindex();derive();renderOvl();
   setView(s.viewMode);

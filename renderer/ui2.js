@@ -151,7 +151,7 @@ function fixSel(){
 function swatchesHTML(cur,attr){
   return `<div class="swatches">${PALETTE.map(c=>`<button class="sw ${c.toLowerCase()===cur.toLowerCase()?'on':''}" ${attr}="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${cur}" data-pick="${attr}" title="Any colour"></div>`;
 }
-function refreshAfterSchema(){renderHud();if(focusId)renderPanel();if(viewMode==='index')renderIndex();need=true;commit();}
+function refreshAfterSchema(){renderHud();if(focusId||focusLinkId)renderPanel();if(viewMode==='index')renderIndex();need=true;commit();}
 const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['data','File & backup'],['help','Tutorial & help']];
 function relPreview(r){
   const a='<b>Maya</b>',b='<b>Calculus</b>';
@@ -490,7 +490,7 @@ addEventListener('keydown',ev=>{
     if(typing){ev.target.blur();return;}
     if(overlay){clearOverlay();return;}
     if(editing){editing=false;derive();renderPanel();return;}
-    if(focusId)unfocus();
+    if(focusId||focusLinkId)unfocus();
     return;
   }
   if(typing||!$('#modal').hidden)return;

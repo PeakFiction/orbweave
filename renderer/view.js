@@ -131,6 +131,7 @@ const edgeText=x=>{
 function currentHL(){
   if(overlay)return {set:overlay.nodes,mode:'overlay'};
   if(searchHL)return {set:searchHL,mode:'search'};
+  if(focusLinkId&&linkEnds)return {set:new Set(linkEnds),mode:'link'};
   if(focusId&&byId.has(focusId)){const s=new Set(derived.adj.get(focusId));s.add(focusId);return {set:s,mode:'focus'};}
   if(hoverId&&byId.has(hoverId)){const s=new Set(derived.adj.get(hoverId));s.add(hoverId);return {set:s,mode:'hover'};}
   return null;
@@ -186,10 +187,13 @@ function draw(t){
       if(hl.mode==='overlay')inc=overlay.edges.has(x.id);
       else if(hl.mode==='search')inc=hl.set.has(A.id)&&hl.set.has(B.id);
       else if(hl.mode==='focus')inc=A.id===focusId||B.id===focusId;
+      else if(hl.mode==='link')inc=x.id===focusLinkId;
       else inc=A.id===hoverId||B.id===hoverId;
       const both=hl.set.has(A.id)&&hl.set.has(B.id);
-      if(inc){al=x.kind==='link'?.95:.7;emph=true;}else if(both&&(hl.mode==='focus'||hl.mode==='hover'))al=.16;else al=.035;
+      if(inc){al=x.kind==='link'?.95:.7;emph=true;}else if(both&&(hl.mode==='focus'||hl.mode==='hover'||hl.mode==='link'))al=.16;else al=.035;
     }
+    if(x.kind==='link'){if(x.id===focusLinkId){emph=true;al=Math.max(al,.95);}else if(x.id===hoverEdge){emph=true;al=Math.max(al,.85);}}
+    x._al=al;
     const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1;
     const sign=x.a<x.b?1:-1,cu=(x.pn===1?.1:(x.pi-(x.pn-1)/2)*.2)*sign;
     const cx=(ax+bx)/2-dy*cu,cy=(ay+by)/2+dx*cu;
@@ -278,11 +282,34 @@ function nodeAt(px,py){
   }
   return best;
 }
+function segDist(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy;
+  let t=l2?((px-x1)*dx+(py-y1)*dy)/l2:0;t=Math.max(0,Math.min(1,t));
+  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+}
+/* the line (connection) under the pointer, if any: same curve the drawing uses */
+function edgeAt(px,py){
+  let best=null,bd=1e9;
+  for(const x of derived.edges){
+    if(x.kind!=='link'||!x.vis||!(x._al>.2))continue;
+    const A=byId.get(x.a),B=byId.get(x.b);if(!A||!B)continue;
+    const ax=SX(A.x),ay=SY(A.y),bx=SX(B.x),by=SY(B.y),dx=bx-ax,dy=by-ay,m=Math.hypot(dx,dy)*.35+20;
+    if(px<Math.min(ax,bx)-m||px>Math.max(ax,bx)+m||py<Math.min(ay,by)-m||py>Math.max(ay,by)+m)continue;
+    const sign=x.a<x.b?1:-1,cu=(x.pn===1?.1:(x.pi-(x.pn-1)/2)*.2)*sign,cx=(ax+bx)/2-dy*cu,cy=(ay+by)/2+dx*cu;
+    let lx=ax,ly=ay;
+    for(let i=1;i<=24;i++){
+      const t=i/24,u=1-t,qx=u*u*ax+2*u*t*cx+t*t*bx,qy=u*u*ay+2*u*t*cy+t*t*by,d=segDist(px,py,lx,ly,qx,qy);
+      if(d<bd){bd=d;best=x;}
+      lx=qx;ly=qy;
+    }
+  }
+  return bd<=7?best:null;
+}
 cv.addEventListener('pointerdown',ev=>{
   if(ev.button!==0)return;
   cv.setPointerCapture(ev.pointerId);
-  const p=pos(ev),hit=nodeAt(p.x,p.y);
-  down={x:p.x,y:p.y,hit,moved:false,cx:cam.x,cy:cam.y,ox:hit?WX(p.x)-hit.x:0,oy:hit?WY(p.y)-hit.y:0};
+  const p=pos(ev),hit=nodeAt(p.x,p.y),edge=hit?null:edgeAt(p.x,p.y);
+  down={x:p.x,y:p.y,hit,edge,moved:false,cx:cam.x,cy:cam.y,ox:hit?WX(p.x)-hit.x:0,oy:hit?WY(p.y)-hit.y:0};
   camT.active=false;hideTip();
 });
 cv.addEventListener('pointermove',ev=>{
@@ -295,8 +322,8 @@ cv.addEventListener('pointermove',ev=>{
     }
     return;
   }
-  const h=nodeAt(p.x,p.y),id=h?h.id:null;
-  if(id!==hoverId){hoverId=id;cv.classList.toggle('over',!!id);need=true;}
+  const h=nodeAt(p.x,p.y),id=h?h.id:null,eg=h?null:edgeAt(p.x,p.y),eid=eg?eg.id:null;
+  if(id!==hoverId||eid!==hoverEdge){hoverId=id;hoverEdge=eid;cv.classList.toggle('over',!!(id||eid));need=true;}
   if(h)showTip(h,ev.clientX,ev.clientY);else hideTip();
 });
 cv.addEventListener('pointerup',()=>{
@@ -305,16 +332,17 @@ cv.addEventListener('pointerup',()=>{
   const d=down;down=null;
   if(!d.moved){
     if(d.hit)focus(d.hit.id);
+    else if(d.edge)focusLink(d.edge.id);
     else if(overlay)clearOverlay();
-    else if(focusId)unfocus();
+    else if(focusId||focusLinkId)unfocus();
   }else if(dragNode){
     const dn=dragNode;dragNode=null;touch(dn);commit();
     if(focusId===dn.id&&editing)renderPanel();
   }
 });
-cv.addEventListener('pointerleave',()=>{if(!down){hoverId=null;hideTip();need=true;}});
+cv.addEventListener('pointerleave',()=>{if(!down){hoverId=null;hoverEdge=null;hideTip();need=true;}});
 cv.addEventListener('dblclick',async ev=>{
-  const p=pos(ev);if(nodeAt(p.x,p.y))return;
+  const p=pos(ev);if(nodeAt(p.x,p.y)||edgeAt(p.x,p.y))return;
   const e=await newEntry({name:'New entry',x:WX(p.x),y:WY(p.y),pinned:true},{edit:true});
   if(e)setTimeout(()=>{const f=$('#f-name');if(f){f.focus();f.select();}},60);
 });

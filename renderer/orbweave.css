@@ -365,3 +365,17 @@ body.tour #mbox{height:min(470px,60vh);transform:translateY(-12vh)}
 #mbox .mfoot.dirty{background:rgba(255,209,102,.08);border-top-color:rgba(255,209,102,.35)}
 #mbox .mfoot.dirty .mmsg{color:#ffd166;font-weight:600}
 #mbox .mfoot .btn:disabled{opacity:.4;cursor:default}
+/* ---------- connection panel (click a line on the map) ---------- */
+.lksent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 6px}
+.lkrel{font-weight:700;font-size:15px;color:var(--c,#a8b3cf)}
+.lkdet{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lkdet .lfld.wide{grid-column:1/-1}
+.lkdet .lf,.lkdet .combo>input{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:0;font-size:13.5px;color:inherit;font-family:inherit}
+.lkdet textarea.lf{resize:vertical}
+.lkdet .lf:focus,.lkdet .combo>input:focus{border-color:var(--accent)}
+.lkdet .lfl{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:0 0 4px 2px}
+#cv.over{cursor:pointer}
+.lksent .cn{display:flex;align-items:center;gap:7px;border:0;background:rgba(255,255,255,.06);border-radius:9px;padding:6px 12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;cursor:pointer;font-size:14px}
+.lksent .cn:hover{background:rgba(255,255,255,.12)}
+.lksent .cn .dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+.lkdet .combo{width:100%}

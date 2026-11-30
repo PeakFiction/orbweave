@@ -27,6 +27,7 @@ function ago(ts){
 let types=[],relations=[],lenses=[],entries=[];
 let byId=new Map(),typeById=new Map(),relById=new Map();
 let focusId=null,hoverId=null,editing=false,searchHL=null,overlay=null,viewMode='map';
+let focusLinkId=null,linkEnds=null,hoverEdge=null; /* a clicked line (connection) on the map */
 const hidden=new Set(),relOff=new Set();
 let onlyStarred=false,activeLens='all',viewMinImp=0,viewTags=[];
 let lastType='',lastRelSel='related|f';
@@ -275,13 +276,13 @@ function derive(){
 }
 const relVisible=x=>x.kind==='mention'?!relOff.has('_mention'):!relOff.has(x.rel);
 function recomputeVis(){
-  for(const e of entries){e.vis=!hidden.has(e.type)&&(e.id===focusId||((!onlyStarred||e.starred)&&e.importance>=viewMinImp&&(!viewTags.length||e.tags.some(t=>viewTags.includes(t.toLowerCase())))));e.visDeg=0;}
+  for(const e of entries){e.vis=!hidden.has(e.type)&&(e.id===focusId||(linkEnds&&linkEnds.includes(e.id))||((!onlyStarred||e.starred)&&e.importance>=viewMinImp&&(!viewTags.length||e.tags.some(t=>viewTags.includes(t.toLowerCase())))));e.visDeg=0;}
   for(const x of derived.edges){
     const A=byId.get(x.a),B=byId.get(x.b);
     x.vis=A.vis&&B.vis&&relVisible(x);
     if(x.vis){A.visDeg++;B.visDeg++;}
   }
-  if(relOff.size>0)for(const e of entries)if(e.vis&&e.visDeg===0&&e.id!==focusId)e.vis=false;
+  if(relOff.size>0)for(const e of entries)if(e.vis&&e.visDeg===0&&e.id!==focusId&&!(linkEnds&&linkEnds.includes(e.id)))e.vis=false;
   for(const x of derived.edges)x.vis=x.vis&&byId.get(x.a).vis&&byId.get(x.b).vis;
   need=true;
 }
