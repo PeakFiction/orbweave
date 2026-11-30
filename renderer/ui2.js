@@ -99,15 +99,55 @@ function openSettings(tab='types',opts={}){
   SET.tab=tab;
   if(opts.select)SET.selType=opts.select;
   if(opts.selectView)SET.selView=opts.selectView;
-  if(!SET.selType||(SET.selType!=='__lists'&&!typeById.has(SET.selType)))SET.selType=types[0]?types[0].id:null;
-  if(!SET.selRel||!relById.has(SET.selRel))SET.selRel=relations[0]?relations[0].id:null;
-  if(!SET.selView||!lenses.some(l=>l.id===SET.selView))SET.selView=lenses[0]?lenses[0].id:null;
+  fixSel();
+  if(!draft&&!practice)draft={snap:snapNow(),dirty:false};
   $('#modal').hidden=false;renderSettings();
   if(opts.list){SET.selType='__lists';SET.list=opts.list;renderSettings();setTimeout(()=>{const c=$('#lc-'+SET.list);if(c)c.scrollIntoView({block:'start'});},30);setTimeout(()=>{SET.list=null;},1600);}
   if(opts.field)setTimeout(()=>{const o=$('#mbox .frow[data-fk="'+opts.field+'"] .fo')||$('#mbox .frow[data-fk="'+opts.field+'"] .fl');if(o){o.scrollIntoView({block:'center'});o.focus();}},60);
   if(opts.focusName)setTimeout(()=>{const f=$('#v-name');if(f){f.focus();f.select();}},40);
 }
-function closeModal(){$('#modal').hidden=true;$('#mbox').innerHTML='';}
+function closeModal(){
+  if(draft&&draft.dirty)saveDraft(false); /* closed some other way than the buttons: keep the work rather than lose it */
+  draft=null;$('#modal').hidden=true;$('#mbox').innerHTML='';
+}
+/* ---- Settings are a draft: edits stay unsaved until “Save changes”; “Revert” goes back to how it was when the window opened ---- */
+function updateDraftBar(){
+  const f=$('#mfoot');if(!f)return;
+  const d=!!(draft&&draft.dirty);
+  f.classList.toggle('dirty',d);
+  $('.mmsg',f).textContent=d?'You have unsaved changes':'Nothing changed yet. Changes here are only kept when you press Save.';
+  for(const b of $$('button',f))b.disabled=!d;
+}
+function saveDraft(keepOpen=true){
+  if(!draft)return;
+  const d=draft;draft=null;
+  if(d.dirty){store.pending=true;clearTimeout(commitT);flushSnap();persist();}
+  if(keepOpen&&!$('#modal').hidden){draft=practice?null:{snap:snapNow(),dirty:false};updateDraftBar();toast('Settings saved.',{ms:1600});}
+}
+function revertDraft(){
+  if(!draft)return;
+  loadData(JSON.parse(draft.snap));derive();
+  const cur=allViews().find(v=>v.id===activeLens)||BUILTIN_LENSES[0];applyLens(cur,{fit:false});
+  afterRestore();
+  draft.dirty=false;fixSel();renderSettings();toast('Changes reverted.',{ms:1600});
+}
+async function askCloseSettings(){
+  if(!(draft&&draft.dirty)){closeModal();return;}
+  const r=await showDlg({title:'Save your changes?',msg:'You changed settings and have not saved them yet.',buttons:[{id:'cancel',label:'Keep editing'},{id:'discard',label:'Discard changes'},{id:'save',label:'Save changes',primary:true}]});
+  if(!r)return;
+  if(r.button==='save'){saveDraft(false);closeModal();}
+  else{revertDraft();closeModal();}
+}
+async function askRevert(){
+  if(!(draft&&draft.dirty))return;
+  const r=await showDlg({title:'Revert your changes?',msg:'Everything you changed in Settings since you opened it, or since you last pressed Save, will be undone.',buttons:[{id:'cancel',label:'Keep my changes'},{id:'go',label:'Revert',primary:true}]});
+  if(r)revertDraft();
+}
+function fixSel(){
+  if(!SET.selType||(SET.selType!=='__lists'&&!typeById.has(SET.selType)))SET.selType=types[0]?types[0].id:null;
+  if(!SET.selRel||!relById.has(SET.selRel))SET.selRel=relations[0]?relations[0].id:null;
+  if(!SET.selView||!lenses.some(l=>l.id===SET.selView))SET.selView=lenses[0]?lenses[0].id:null;
+}
 function swatchesHTML(cur,attr){
   return `<div class="swatches">${PALETTE.map(c=>`<button class="sw ${c.toLowerCase()===cur.toLowerCase()?'on':''}" ${attr}="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${cur}" data-pick="${attr}" title="Any colour"></div>`;
 }
@@ -176,7 +216,7 @@ function renderSettings(){
       ${r.sym?'':`<label class="l">Seen from the other side (B … A)</label><input class="f" id="r-inv" value="${esc(r.inverse)}" placeholder="e.g. is taught by" autocomplete="off">`}
       <div class="preview">${relPreview(r)}</div>
       <label class="l">Colour</label>${swatchesHTML(r.color,'data-rcolor')}
-      <div class="opts"><label class="chk"><input type="checkbox" id="r-flow" ${r.flow?'checked':''}> Something moves along it (information, money, work, items…). Shows little moving dots on the map and the “Where it leads / Where it comes from” buttons.</label></div>
+      <div class="opts"><label class="chk"><input type="checkbox" id="r-flow" ${r.flow?'checked':''}> Something moves along it (information, money, work, items…). Shows little moving dots on the map and the “Where it leads / Where it comes from” buttons. Ticking adds the standard details below; unticking removes the details from this connection type.</label></div>
       <label class="l">Details to fill in on every “${esc(r.name)}” connection</label>
       <div class="muted small" style="margin:-2px 0 6px">Pick what you want to record on each one: choices from a list, short text, long text, a number, a date, or another entry. Only this connection type gets these.</div>
       ${fieldEditorHTML(r,REL_PRESETS())}
@@ -225,10 +265,12 @@ function renderSettings(){
       <div class="card"><h4>Keyboard shortcuts</h4>
         <p class="muted" style="font-size:13px;margin:0;line-height:1.9"><b style="color:var(--ink)">/</b> or <b style="color:var(--ink)">Ctrl/⌘+K</b> search or add · <b style="color:var(--ink)">E</b> edit the open entry · <b style="color:var(--ink)">S</b> star · <b style="color:var(--ink)">F</b> fit everything · <b style="color:var(--ink)">I</b> switch Map / Index · <b style="color:var(--ink)">Esc</b> close · <b style="color:var(--ink)">Alt+Left / Right</b> back / forward · <b style="color:var(--ink)">Ctrl/⌘+Z</b> undo · <b style="color:var(--ink)">Ctrl/⌘+,</b> settings · <b style="color:var(--ink)">?</b> quick guide</p></div></div></div>`;
   }
-  mb.innerHTML=head+body;
+  const foot=draft?`<div class="mfoot ${draft.dirty?'dirty':''}" id="mfoot"><span class="mmsg"></span><button class="btn ghost" data-drevert="1">Revert changes</button><button class="btn primary" data-dsave="1">Save changes</button></div>`:'';
+  mb.innerHTML=head+body+foot;
+  updateDraftBar();
 }
 $('#b-set').onclick=()=>openSettings(SET.tab);
-$('#modal').addEventListener('mousedown',ev=>{if(ev.target.id==='modal')closeModal();});
+$('#modal').addEventListener('mousedown',ev=>{if(ev.target.id==='modal')askCloseSettings();});
 function lensChanged(v){commit();renderHud();if(activeLens===v.id)applyLens(v,{fit:false});}
 function rerenderKeepingFocus(){
   const side=$('#set-side'),sc=$('#mbox .scroll');
@@ -265,7 +307,7 @@ $('#modal').addEventListener('input',ev=>{
   if(SET.tab==='rels'&&rl){
     if(t.id==='r-name'){rl.name=t.value||'is related to';if(rl.sym)rl.inverse=rl.name;}
     else if(t.id==='r-inv')rl.inverse=t.value;
-    else if(t.id==='r-flow'){rl.flow=t.checked;if(rl.flow&&!rl.fields.length){rl.fields=defaultLinkFields();derive();refreshAfterSchema();renderSettings();return;}}
+    else if(t.id==='r-flow'){rl.flow=t.checked;rl.fields=rl.flow?(rl.fields.length?rl.fields:defaultLinkFields()):[];derive();refreshAfterSchema();renderSettings();return;}
     else if(t.classList.contains('fl')){rl.fields[+t.closest('.frow').dataset.i].label=t.value;derive();refreshAfterSchema();return;}
     else if(t.classList.contains('fo')){rl.fields[+t.closest('.frow').dataset.i].options=t.value;refreshAfterSchema();return;}
     else if(t.classList.contains('fk')){rl.fields[+t.closest('.frow').dataset.i].kind=t.value;derive();refreshAfterSchema();renderSettings();return;}
@@ -288,7 +330,9 @@ $('#modal').addEventListener('keydown',ev=>{
 });
 $('#modal').addEventListener('click',ev=>{
   const q=s=>ev.target.closest(s);
-  if(q('[data-mclose]')){closeModal();return;}
+  if(q('[data-mclose]')){askCloseSettings();return;}
+  if(q('[data-dsave]')){saveDraft();return;}
+  if(q('[data-drevert]')){askRevert();return;}
   let b;
   if((b=q('[data-stab]'))){SET.tab=b.dataset.stab;renderSettings();return;}
   if((b=q('[data-seltype]'))){SET.selType=b.dataset.seltype;renderSettings();return;}
@@ -348,7 +392,10 @@ $('#modal').addEventListener('click',ev=>{
     lenses=lenses.filter(x=>x.id!==vw.id);if(activeLens===vw.id)applyLens(BUILTIN_LENSES[0],{fit:false});
     SET.selView=lenses[0]?lenses[0].id:null;commit();renderHud();renderSettings();return;
   }
-  if((b=q('[data-d]')))dataAction(b.dataset.d);
+  if((b=q('[data-d]'))){
+    if(draft&&draft.dirty){toast('Save or revert your settings changes first (buttons at the bottom).',{warn:true});return;}
+    Promise.resolve(dataAction(b.dataset.d)).finally(()=>{if(draft&&draft.dirty)saveDraft();});
+  }
 });
 async function dataAction(a){
   if(a==='guide'){openHelp();return;}
@@ -438,7 +485,7 @@ addEventListener('keydown',ev=>{
   if(k==='Escape'){
     if(tourOn){endTutorial();return;}
     if(!$('#dlg').hidden)return;
-    if(!$('#modal').hidden){closeModal();return;}
+    if(!$('#modal').hidden){askCloseSettings();return;}
     if(ev.target===cmd){cmd.value='';cmdUpdate();cmd.blur();return;}
     if(typing){ev.target.blur();return;}
     if(overlay){clearOverlay();return;}

@@ -408,11 +408,22 @@ async function storeImage(file){
 let commitT=0,persistT=0,lastSnap='',undoStack=[],redoStack=[],saveBusy=false,saveAgain=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const snapNow=()=>{const s=serialize();delete s.savedAt;return JSON.stringify(s);};
+/* the map keeps drifting a pixel or two while it settles; that must not count as an edit (it made Ctrl+Z need extra presses) */
+function onlyDrift(a,b){
+  const re=()=>/"x":(-?\d+),"y":(-?\d+),/g;
+  if(a.replace(re(),'')!==b.replace(re(),''))return false;
+  const pos=t=>{const o=[];for(const m of t.matchAll(re()))o.push(+m[1],+m[2]);return o;},p=pos(a),q=pos(b);
+  if(p.length!==q.length)return false;
+  for(let i=0;i<p.length;i++)if(Math.abs(p[i]-q[i])>6)return false;
+  return true;
+}
 function flushSnap(){
   const s=snapNow();
+  if(s!==lastSnap&&lastSnap&&onlyDrift(s,lastSnap)){lastSnap=s;return;}
   if(s!==lastSnap){if(lastSnap)undoStack.push(lastSnap);if(undoStack.length>40)undoStack.shift();redoStack.length=0;lastSnap=s;}
 }
-function commit(){if(practice)return;store.pending=true;clearTimeout(commitT);commitT=setTimeout(()=>{flushSnap();persist();},500);setStatus('Unsaved changes…');}
+let draft=null; /* while the Settings window is open: {snap, dirty}. Nothing is saved or put on the undo list until Save. */
+function commit(){if(practice)return;if(draft){draft.dirty=true;clearTimeout(commitT);if(typeof updateDraftBar==='function')updateDraftBar();return;}store.pending=true;clearTimeout(commitT);commitT=setTimeout(()=>{flushSnap();persist();},500);setStatus('Unsaved changes…');}
 function persistSoon(){clearTimeout(persistT);persistT=setTimeout(()=>persist(),800);}
 function flushNow(){if(store.pending){clearTimeout(commitT);flushSnap();persist();}}
 async function flushNowAsync(){
@@ -420,13 +431,13 @@ async function flushNowAsync(){
   if(store.pending){flushSnap();await persist();}
   for(let i=0;i<150&&(saveBusy||saveAgain);i++)await sleep(30);
 }
-function undo(){clearTimeout(commitT);flushSnap();if(!undoStack.length)return;redoStack.push(lastSnap);lastSnap=undoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
-function redo(){clearTimeout(commitT);if(!redoStack.length)return;undoStack.push(lastSnap);lastSnap=redoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
+function undo(){if(draft)return;clearTimeout(commitT);flushSnap();if(!undoStack.length)return;redoStack.push(lastSnap);lastSnap=undoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
+function redo(){if(draft)return;clearTimeout(commitT);if(!redoStack.length)return;undoStack.push(lastSnap);lastSnap=redoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
 
 const emptyModel=()=>({app:'orbweave',v:1,types:[],relations:[],lenses:[],entries:[]});
 const imageNames=model=>{const s=new Set();for(const e of model.entries)if(e.image&&e.image.file&&imgs.has(e.image.file))s.add(e.image.file);return s;};
 async function buildPayload(){
-  const model=serialize(),ref=imageNames(model),newImages=[];
+  const model=(draft&&draft.dirty)?Object.assign(JSON.parse(draft.snap),{savedAt:new Date().toISOString()}):serialize(),ref=imageNames(model),newImages=[];
   for(const n of ref)if(!mainHas.has(n)){const c=imgs.get(n);newImages.push({name:n,mime:c.mime,data:new Uint8Array(await c.blob.arrayBuffer())});}
   return {model,ref,payload:{model,newImages,baseRev:store.rev}};
 }

@@ -126,7 +126,7 @@ function menuAction(a){
   switch(a){
     case 'new':newFlow();break;
     case 'open':openFlow();break;
-    case 'save':clearTimeout(commitT);flushSnap();persist().then(()=>{if(!store.pending&&!store.conflict)toast('Saved.',{ms:1500});});break;
+    case 'save':if(draft&&draft.dirty){saveDraft();break;}clearTimeout(commitT);flushSnap();persist().then(()=>{if(!store.pending&&!store.conflict)toast('Saved.',{ms:1500});});break;
     case 'saveas':saveAsCopy();break;
     case 'password':passwordFlow();break;
     case 'help':openHelp();break;
@@ -138,6 +138,7 @@ function wireHost(){
   store.host.on('menu',menuAction);
   store.host.on('open-path',async p=>{if(practice)await endTutorial();openFlow(p);});
   store.host.on('before-close',async()=>{
+    if(draft&&draft.dirty&&!confirm('You have unsaved changes in Settings. Quit and discard them?'))return;
     try{await flushNowAsync();}catch(_){}
     if(store.file&&(store.conflict||store.pending)&&!confirm('Your latest edits could not be saved. Quit anyway and lose them?'))return;
     store.host.closeNow();
