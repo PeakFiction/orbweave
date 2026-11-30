@@ -5,12 +5,16 @@ const pop=document.createElement('div');
 pop.id='combo-pop';pop.setAttribute('role','listbox');pop.hidden=true;document.body.appendChild(pop);
 let cur=null,shown=[],act=-1,filtering=false,programmatic=false;
 const norm=s=>String(s).toLowerCase();
-const managed=k=>Object.prototype.hasOwnProperty.call(DEFAULT_CHOICES,k);
+const managed=k=>k==='fld'||Object.prototype.hasOwnProperty.call(DEFAULT_CHOICES,k);
+function fieldOf(inp){
+  const h=inp.dataset.owner==='rel'?relById.get(inp.dataset.oid):typeById.get(inp.dataset.oid);
+  return (h&&h.fields.find(f=>f.key===inp.dataset.fkey))||null;
+}
 
 function source(inp){
   const k=inp.dataset.combo;
   if(k==='entries')return entries.filter(e=>e.id!==focusId&&e.name).map(e=>e.name).sort((a,b)=>a.localeCompare(b));
-  if(k==='opts'){try{return JSON.parse(inp.dataset.opts||'[]');}catch(_){return [];}}
+  if(k==='fld'){const f=fieldOf(inp);return f?f.options.split(',').map(s=>s.trim()).filter(Boolean):[];}
   return choices[k]||[];
 }
 function hl(x,q){
@@ -50,9 +54,15 @@ function close(){pop.hidden=true;cur=null;act=-1;}
 function fire(inp){programmatic=true;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));programmatic=false;}
 function pick(v){const inp=cur;if(!inp)return;inp.value=v;close();fire(inp);}
 function addCurrent(){
-  const k=cur.dataset.combo,v=cur.value.trim();
+  const k=cur.dataset.combo;let v=cur.value.trim();
   if(!v||!managed(k))return;
-  if(!choices[k].some(x=>norm(x)===norm(v)))choices[k].push(v);
+  if(k==='fld'){
+    const f=fieldOf(cur);if(!f)return;
+    v=v.replace(/,/g,' ');
+    const L=f.options.split(',').map(s=>s.trim()).filter(Boolean);
+    if(!L.some(x=>norm(x)===norm(v)))f.options=L.concat(v).join(', ');
+    cur.value=v;
+  }else if(!choices[k].some(x=>norm(x)===norm(v)))choices[k].push(v);
   commit();pick(v);
 }
 
@@ -80,7 +90,12 @@ document.addEventListener('mousedown',ev=>{
     ev.preventDefault();
     const b=t.closest('.ci');if(!b)return;
     if(b.dataset.add)addCurrent();
-    else if(b.dataset.edit){const k=cur.dataset.combo;close();openSettings('lists',{list:k});}
+    else if(b.dataset.edit){
+      const k=cur.dataset.combo,o=cur.dataset.owner,id=cur.dataset.oid,fk=cur.dataset.fkey;close();
+      if(k==='fld'&&o==='rel'){SET.selRel=id;openSettings('rels',{field:fk});}
+      else if(k==='fld'){openSettings('types',{select:id,field:fk});}
+      else openSettings('types',{list:k});
+    }
     else if(b.dataset.i!==undefined)pick(shown[+b.dataset.i]);
     return;
   }

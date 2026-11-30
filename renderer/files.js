@@ -7,10 +7,10 @@
 function showDlg({title,msg='',fields=[],extra='',buttons}){
   return new Promise(res=>{
     const w=$('#dlg'),b=$('.dbox',w);
-    b.innerHTML=`<h3>${esc(title)}</h3>${msg?`<p class="dmsg">${msg}</p>`:''}${fields.map(f=>`<label class="l" for="d-${f.id}">${esc(f.label)}</label><input class="f" id="d-${f.id}" type="${f.type||'text'}" placeholder="${esc(f.placeholder||'')}" value="${esc(f.value||'')}" autocomplete="off" spellcheck="false">`).join('')}${extra}<div class="derr" id="d-err"></div><div class="dbtns">${buttons.map(x=>`<button class="btn ${x.primary?'primary':''}" data-b="${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
+    b.innerHTML=`<h3>${esc(title)}</h3>${msg?`<p class="dmsg">${msg}</p>`:''}${fields.map(f=>f.type==='checkbox'?`<label class="chk" style="margin-top:12px"><input type="checkbox" id="d-${f.id}"> ${f.label}</label>`:`<label class="l" for="d-${f.id}">${esc(f.label)}</label><input class="f" id="d-${f.id}" type="${f.type||'text'}" placeholder="${esc(f.placeholder||'')}" value="${esc(f.value||'')}" autocomplete="off" spellcheck="false">`).join('')}${extra}<div class="derr" id="d-err"></div><div class="dbtns">${buttons.map(x=>`<button class="btn ${x.primary?'primary':''}" data-b="${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
     const prev=document.activeElement;
     w.hidden=false;
-    const vals=()=>Object.fromEntries(fields.map(f=>[f.id,$('#d-'+f.id,b).value]));
+    const vals=()=>Object.fromEntries(fields.map(f=>[f.id,f.type==='checkbox'?$('#d-'+f.id,b).checked:$('#d-'+f.id,b).value]));
     const done=v=>{w.hidden=true;b.innerHTML='';w.onkeydown=null;w.onclick=null;if(prev&&prev.focus)try{prev.focus();}catch(_){}res(v);};
     const press=id=>{
       const btn=buttons.find(x=>x.id===id);

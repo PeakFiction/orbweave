@@ -125,7 +125,7 @@ function shapePath(c,shape,x,y,R){
 }
 const statusClass=e=>{const s=e.status.toLowerCase();return /archiv|cancel|dropped|deprecat|retire|obsolete|sunset/.test(s)?'old':(/idea|to do|todo|plan|propos|upcoming|in progress|pilot|draft|on hold/.test(s)?'plan':'');};
 const edgeText=x=>{
-  let s=x.kind==='link'?[x.data,x.freq].filter(Boolean).join(' · '):'';
+  let s=x.kind==='link'?x.lab:'';
   if(!s)s=x.note;if(!s)s=R(x.rel).name;return s;
 };
 function currentHL(){
@@ -217,7 +217,7 @@ function draw(t){
     }else{
       ctx.strokeStyle=`rgba(175,190,235,${al})`;ctx.lineWidth=1;ctx.setLineDash([3,6]);ctx.stroke();ctx.setLineDash([]);
     }
-    if(x.kind==='link'&&al>.3&&(emph||(cam.k>1.6&&(x.note||x.data)))){
+    if(x.kind==='link'&&al>.3&&(emph||(cam.k>1.6&&(x.note||x.lab)))){
       const txt=edgeText(x),mx=(ax+2*cx+bx)/4,my=(ay+2*cy+by)/4;
       ctx.font=`11.5px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
       const w=Math.min(260,ctx.measureText(txt).width)+14;

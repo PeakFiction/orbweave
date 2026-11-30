@@ -165,13 +165,13 @@ async function askConnectionType(){
   const chips=STARTER_CONNECTIONS.filter(c=>!have.has(c.name)).map((c,i)=>`<button class="tdot" data-fill='${esc(JSON.stringify({a:c.name,b:c.sym?'':c.inverse}))}' data-press="${c.sym?'both':'one'}" style="--c:${PALETTE[(i*3+1)%PALETTE.length]}">${esc(c.name)}${c.sym?'':' / '+esc(c.inverse)}</button>`).join('');
   const need=v=>v.a.trim()?'':'Type the words that join the two entries.';
   const r=await showDlg({title:'New connection type',msg:'Say it in plain words, as a sentence: <b>A</b> … <b>B</b>. Example: “Maya <b>teaches</b> Calculus”.',
-    fields:[{id:'a',label:'A … B',placeholder:'e.g. teaches'},{id:'b',label:'From B’s side: B … A (leave empty if it reads the same)',placeholder:'e.g. is taught by'}],
+    fields:[{id:'a',label:'A … B',placeholder:'e.g. teaches'},{id:'b',label:'From B’s side: B … A (leave empty if it reads the same)',placeholder:'e.g. is taught by'},{id:'flow',type:'checkbox',label:'Something moves along it (information, money, work…). Adds details like what moves and how often.'}],
     extra:chips?`<div class="starters">${chips}</div>`:'',
     buttons:[{id:'cancel',label:'Cancel'},{id:'both',label:'Same both ways',check:need},{id:'one',label:'Create',primary:true,check:need}]});
   if(!r)return null;
   const a=r.values.a.trim(),b=r.values.b.trim(),pre=STARTER_CONNECTIONS.find(c=>c.name===a);
   const sym=r.button==='both'||(!b&&!!(pre&&pre.sym));
-  const rel=addConnectionType(a,b,{sym,flow:!!(pre&&pre.flow)});
+  const rel=addConnectionType(a,b,{sym,flow:r.values.flow||!!(pre&&pre.flow)});
   refreshAfterSchema();
   return rel;
 }
@@ -185,7 +185,7 @@ function deleteEntry(id){
 function addLink(fromId,toId,relId){
   const o=byId.get(fromId);if(!o||fromId===toId)return false;
   if(o.links.some(l=>l.to===toId&&l.rel===relId))return false;
-  o.links.push({id:uid('l'),to:toId,rel:relId,note:'',data:'',method:'',freq:''});touch(o);
+  o.links.push({id:uid('l'),to:toId,rel:relId,note:'',d:{}});touch(o);
   derive();reheat(.5);commit();return true;
 }
 async function setNodeImage(e,file){
@@ -227,13 +227,12 @@ function connGroups(e){
   const ord=new Map(relations.map((r,i)=>[r.id,i]));
   return [...groups.entries()].sort((a,b)=>ord.get(a[1].r.id)-ord.get(b[1].r.id)||a[0].localeCompare(b[0])).map(g=>g[1]);
 }
-const hasLinkDetail=x=>!!(x.data||x.method||x.freq||x.via||x.fmt||x.reqs);
 const linkDetail=x=>{
-  const main=[x.data,x.method,x.freq,x.via?'via '+x.via:'',x.fmt].filter(Boolean).join(' · ');
-  const extra=[x.reqs?'Requires: '+x.reqs:'',x.note].filter(Boolean).join(' — ');
+  const r=R(x.rel),vals=linkVals(x,r);
+  const main=vals.filter(v=>v.f.kind!=='longtext').map(v=>v.v).join(' · ');
+  const extra=[...vals.filter(v=>v.f.kind==='longtext').map(v=>v.f.label+': '+v.v),x.note].filter(Boolean).join(' — ');
   return main+(main&&extra?' — ':'')+extra;
 };
-const detOpen=new Set();
 const comboIn=(cls,attrs,key,val,ph,wrap='',extra='')=>`<span class="combo ${wrap}"><input class="${cls}" ${attrs} data-combo="${key}" ${extra} placeholder="${esc(ph)}" value="${esc(val)}" autocomplete="off"><i class="cv" aria-hidden="true">▾</i></span>`;
 function factsHTML(e){
   const rows=[],t=T(e);
@@ -292,24 +291,32 @@ function relOptions(sel){
   const o=relations.map(r=>`<option value="${esc(r.id)}|f" ${sel===r.id+'|f'?'selected':''}>${esc(r.name)}</option>`+(r.sym?'':`<option value="${esc(r.id)}|r" ${sel===r.id+'|r'?'selected':''}>${esc(invName(r))}</option>`)).join('');
   return o+'<option value="__new|">＋ Make a new connection type…</option>';
 }
+function lfieldHTML(x,r,f){
+  const v=(x.d&&x.d[f.key])||'',at=`data-lid="${x.id}" data-fk="${esc(f.key)}"`;
+  let ctl,wide='';
+  if(f.kind==='longtext'){ctl=`<textarea class="lf" rows="2" ${at}>${esc(v)}</textarea>`;wide=' wide';}
+  else if(f.kind==='choice')ctl=comboIn('lf',at,'fld',v,'','',`data-owner="rel" data-oid="${esc(r.id)}" data-fkey="${esc(f.key)}"`);
+  else if(f.kind==='entry'){ctl=comboIn('lf',at,'entries',v,'');wide=' wide';}
+  else if(f.kind==='number')ctl=`<input class="lf" type="number" ${at} value="${esc(v)}">`;
+  else if(f.kind==='date')ctl=`<input class="lf" type="date" ${at} value="${esc(v)}">`;
+  else{ctl=`<input class="lf" ${at} value="${esc(v)}" autocomplete="off">`;wide=' wide';}
+  return `<div class="lfld${wide}"><label class="lfl">${esc(f.label)}</label>${ctl}</div>`;
+}
 function lrowsHTML(e){
   const rows=[];
   for(const x of derived.edges){
     if(x.kind!=='link'||(x.a!==e.id&&x.b!==e.id))continue;
     const out=x.a===e.id,other=byId.get(out?x.b:x.a),r=R(x.rel);
     const opts=relations.map(rr=>{const nm=out?rr.name:invName(rr);return `<option value="${esc(rr.id)}" ${rr.id===x.rel?'selected':''}>${esc(nm)}</option>`;}).join('');
-    const det=r.flow||hasLinkDetail(x)||detOpen.has(x.id);
+    const flds=(r.fields||[]).map(f=>lfieldHTML(x,r,f)).join('');
+    const setBtn=r.fields&&r.fields.length
+      ?`<div class="lfld wide"><button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">⚙ Change the details for “${esc(r.name)}” connections</button></div>`
+      :`<div class="lfld wide"><button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">＋ Add details (what moves, how, through what…) to “${esc(r.name)}” connections</button></div>`;
     rows.push(`<div class="lrow"><div class="top"><select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>
       <button class="cn" data-act="goto" data-id="${other.id}" style="--c:${nodeColor(other)}"><i class="dot"></i>${esc(label(other))}</button>
       <button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
-      <div class="ldet">
-        ${det?`<input class="lf wide" data-lid="${x.id}" data-f="data" placeholder="What data or thing moves along it? (orders, invoices, work…)" value="${esc(x.data)}">
-        ${comboIn('lf',`data-lid="${x.id}" data-f="method"`,'method',x.method,'Communication type')}
-        ${comboIn('lf',`data-lid="${x.id}" data-f="freq"`,'freq',x.freq,'How often?')}
-        ${comboIn('lf',`data-lid="${x.id}" data-f="via"`,'entries',x.via,'Goes through (broker, gateway, person…)','wide')}
-        ${comboIn('lf',`data-lid="${x.id}" data-f="fmt"`,'fmt',x.fmt,'Data format')}
-        <textarea class="lf wide" rows="2" data-lid="${x.id}" data-f="reqs" placeholder="Requirements or conditions (security, approval, timing…)">${esc(x.reqs)}</textarea>`:`<button class="btn sm ghost" data-act="ldet" data-lid="${x.id}">＋ Details (what moves, how, through what…)</button>`}
-        <input class="lf wide" data-lid="${x.id}" data-f="note" placeholder="Note about this connection (optional)" value="${esc(x.note)}"></div></div>`);
+      <div class="ldet">${flds}
+        <div class="lfld wide"><label class="lfl">Note</label><input class="lf" data-lid="${x.id}" data-f="note" placeholder="Anything else about this connection (optional)" value="${esc(x.note)}"></div>${setBtn}</div></div>`);
   }
   return rows.join('')||'<div class="muted" style="font-size:13px">None yet. Anything mentioned in the description connects on its own; use the boxes below for the rest.</div>';
 }
@@ -318,10 +325,8 @@ function cfHTML(f,v,t){
   if(f.kind==='longtext')return `<textarea class="f cf sm" data-key="${esc(f.key)}">${val}</textarea>`;
   if(f.kind==='date')return `<input class="f cf" type="date" data-key="${esc(f.key)}" value="${val}">`;
   if(f.kind==='number')return `<input class="f cf" type="number" data-key="${esc(f.key)}" value="${val}">`;
-  if(f.kind==='choice'){
-    const opts=f.options.split(',').map(s=>s.trim()).filter(Boolean);
-    return comboIn('f cf',`data-key="${esc(f.key)}"`,'opts',val,'','',`data-opts='${esc(JSON.stringify(opts))}'`);
-  }
+  if(f.kind==='choice')return comboIn('f cf',`data-key="${esc(f.key)}"`,'fld',val,'','',`data-owner="type" data-oid="${esc(t.id)}" data-fkey="${esc(f.key)}"`);
+  if(f.kind==='entry')return comboIn('f cf',`data-key="${esc(f.key)}"`,'entries',val,'');
   return `<input class="f cf" data-key="${esc(f.key)}" value="${val}" autocomplete="off">`;
 }
 function editHTML(e){
@@ -416,7 +421,7 @@ panelEl.addEventListener('input',ev=>{
   else if(t.classList.contains('u-label')){e.urls[+t.dataset.i].label=t.value;}
   else if(t.classList.contains('u-url')){e.urls[+t.dataset.i].url=t.value;}
   else if(t.classList.contains('lrel')){const f=findLink(t.dataset.lid);if(f){f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();}return;}
-  else if(t.classList.contains('lf')){const f=findLink(t.dataset.lid);if(f){f.link[t.dataset.f]=t.value;touch(f.owner);}}
+  else if(t.classList.contains('lf')){const f=findLink(t.dataset.lid);if(f){if(t.dataset.fk){if(!f.link.d)f.link.d={};if(t.value)f.link.d[t.dataset.fk]=t.value;else delete f.link.d[t.dataset.fk];}else f.link[t.dataset.f]=t.value;touch(f.owner);}}
   else return;
   touch(e);changedSoon(e);
 });
@@ -437,7 +442,7 @@ panelEl.addEventListener('click',ev=>{
     case 'newtype':
       createCategoryFlow().then(nt=>{if(nt&&byId.has(e.id)){e.type=nt.id;touch(e);derive();renderPanel();commit();}});break;
     case 'urladd':e.urls.push({label:'',url:''});renderPanel();break;
-    case 'ldet':detOpen.add(b.dataset.lid);renderPanel();break;
+    case 'relset':SET.selRel=b.dataset.rel;openSettings('rels');break;
     case 'urldel':e.urls.splice(+b.dataset.i,1);touch(e);renderPanel();commit();break;
     case 'imgpick':$('#file-img').click();break;
     case 'imgdel':e.image=null;touch(e);derive();renderPanel();commit();break;

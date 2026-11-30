@@ -11,7 +11,7 @@ const TAU=Math.PI*2;
 const SHAPES=['circle','square','diamond','hexagon','triangle','star','octagon'];
 const PALETTE=['#4cc9f0','#6ea8ff','#b79cff','#f4a6e0','#ff7eb6','#ff6b6b','#ff8a5c','#ffd166','#9ad06b','#5eeb9b','#7be0c3','#a8b3cf'];
 const IMPORTANCE=['Normal','Medium','High','Top priority'];
-const FIELD_KINDS=[['text','Short text'],['longtext','Long text'],['date','Date'],['number','Number'],['choice','Choice']];
+const FIELD_KINDS=[['text','Short text'],['longtext','Long text'],['number','Number'],['date','Date'],['choice','Choice from a list'],['entry','Another entry']];
 const hexRgb=h=>{const n=parseInt(h.slice(1),16);return [n>>16,(n>>8)&255,n&255];};
 const rgbaOf=(h,a)=>{const c=hexRgb(h);return `rgba(${c[0]},${c[1]},${c[2]},${a})`;};
 const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
@@ -79,7 +79,42 @@ const normLens=l=>({id:String(l.id||uid('v')),name:String(l.name||'View').slice(
   mentions:l.mentions!==false,starred:!!l.starred,minImp:Math.max(0,Math.min(3,Math.round(+l.minImp||0))),tags:arr(l.tags).map(x=>x.toLowerCase())});
 function normRel(r){
   const sym=!!r.sym,name=String(r.name||'is related to');
-  return {id:String(r.id||uid('r')),name,inverse:sym?name:String(r.inverse||''),color:/^#[0-9a-f]{6}$/i.test(r.color||'')?r.color:'#a8b3cf',flow:!!r.flow,sym};
+  return {id:String(r.id||uid('r')),name,inverse:sym?name:String(r.inverse||''),color:/^#[0-9a-f]{6}$/i.test(r.color||'')?r.color:'#a8b3cf',flow:!!r.flow,sym,
+    fields:Array.isArray(r.fields)?r.fields.map(normField):(r.flow?defaultLinkFields():[])};
+}
+/* the details a connection can record; every connection type owns its own list (Settings > Connections) */
+const DEFAULT_LINK_OPTIONS={
+  freq:['All the time','Daily','Weekly','Monthly','Once a term or quarter','Once a year','When needed'],
+  method:['By hand','Email','Meeting','Phone call','File or document','App or website','Automatic','API (web service)','Message queue','File transfer','Database link','Webhook or event','Scheduled batch job','Shared folder'],
+  fmt:['JSON','XML','CSV','Spreadsheet','PDF','Plain text','Database rows','Message','Paper']};
+const optStr=a=>a.map(s=>String(s).replace(/,/g,' ').trim()).filter(Boolean).join(', ');
+function defaultLinkFields(legacy){
+  const L=k=>optStr(legacy&&Array.isArray(legacy[k])?legacy[k]:DEFAULT_LINK_OPTIONS[k]);
+  return [
+    {key:'data',label:'What moves',kind:'text',options:''},
+    {key:'freq',label:'How often',kind:'choice',options:L('freq')},
+    {key:'method',label:'Communication type',kind:'choice',options:L('method')},
+    {key:'via',label:'Goes through',kind:'entry',options:''},
+    {key:'fmt',label:'Data format',kind:'choice',options:L('fmt')},
+    {key:'reqs',label:'Requirements',kind:'longtext',options:''}].map(normField);
+}
+const LEGACY_LINK_KEYS=['data','method','freq','via','fmt','reqs'];
+function normLinkD(l){
+  const d={};
+  if(l.d&&typeof l.d==='object')for(const k of Object.keys(l.d)){const v=String(l.d[k]??'');if(v)d[k]=v;}
+  for(const k of LEGACY_LINK_KEYS)if(l[k]&&!d[k])d[k]=String(l[k]);
+  return d;
+}
+const linkVals=(l,r)=>(r.fields||[]).map(f=>({f,v:String((l.d&&l.d[f.key])||'').trim()})).filter(x=>x.v);
+const linkLabel=(l,r)=>linkVals(l,r).filter(x=>x.f.kind!=='longtext').slice(0,2).map(x=>x.v).join(' · ');
+function linkColumns(){
+  const out=[],seen=new Set();
+  for(const r of relations)for(const f of r.fields||[]){const k=f.label.trim().toLowerCase();if(k&&!seen.has(k)){seen.add(k);out.push(f.label.trim());}}
+  return out;
+}
+function linkCell(l,r,label){
+  const f=(r.fields||[]).find(f=>f.label.trim().toLowerCase()===label.toLowerCase());
+  return f?String((l.d&&l.d[f.key])||''):'';
 }
 function mk(o){
   const x=Number(o.x),y=Number(o.y);
@@ -93,7 +128,7 @@ function mk(o){
     urls:Array.isArray(o.urls)?o.urls.filter(u=>u&&u.url).map(u=>({label:String(u.label||''),url:String(u.url)})):[],
     tags:arr(o.tags),custom:o.custom&&typeof o.custom==='object'?Object.assign({},o.custom):{},
     links:Array.isArray(o.links)?o.links.filter(l=>l&&l.to).map(l=>({id:String(l.id||uid('l')),to:String(l.to),rel:String(l.rel||'related'),
-      note:String(l.note??l.label??''),data:String(l.data||''),method:String(l.method||''),freq:String(l.freq||''),via:String(l.via||''),fmt:String(l.fmt||''),reqs:String(l.reqs||'')})):[],
+      note:String(l.note??l.label??''),d:normLinkD(l)})):[],
     image:o.image&&o.image.file?{file:String(o.image.file)}:null,
     noauto:!!o.noauto,pinned:!!o.pinned,starred:!!o.starred,
     x:Number.isFinite(x)?x:undefined,y:Number.isFinite(y)?y:undefined,vx:0,vy:0,r:9,deg:0,vis:true,visDeg:0,
@@ -114,15 +149,9 @@ function reindex(){
   }
 }
 const CHOICE_LISTS=[
-  ['method','Communication type','How one thing talks to another: shown on every connection.'],
-  ['fmt','Data format','What the data looks like when it moves.'],
-  ['freq','How often','How frequently something moves or happens.'],
   ['status','Status','Where an entry stands.'],
   ['privacy','Privacy label','How private an entry is.']];
 const DEFAULT_CHOICES={
-  method:['By hand','Email','Meeting','Phone call','File or document','App or website','Automatic','API (web service)','Message queue','File transfer','Database link','Webhook or event','Scheduled batch job','Shared folder'],
-  fmt:['JSON','XML','CSV','Spreadsheet','PDF','Plain text','Database rows','Message','Paper'],
-  freq:['All the time','Daily','Weekly','Monthly','Once a term or quarter','Once a year','When needed'],
   status:['Idea','To do','In progress','Done','On hold','Active','Archived'],
   privacy:['Public','Shared with a few people','Private','Confidential']};
 let choices=normChoices();
@@ -139,12 +168,17 @@ function normChoices(c){
 function loadData(d){
   if(!d||typeof d!=='object')d={};
   types=(Array.isArray(d.types)?d.types:[]).filter(t=>t&&typeof t==='object').map(normType);
-  relations=(Array.isArray(d.relations)?d.relations:[]).filter(r=>r&&typeof r==='object').map(normRel);
+  const rawRels=(Array.isArray(d.relations)?d.relations:[]).filter(r=>r&&typeof r==='object');
+  relations=rawRels.map(normRel);
   if(!relations.some(r=>r.id==='related'))relations.unshift(normRel(BASE_REL));
   lenses=Array.isArray(d.lenses)?d.lenses.filter(l=>l&&l.name).map(normLens):[];
   const raw=Array.isArray(d.entries)?d.entries:[];
   entries=raw.map(mk);
   choices=normChoices(d.choices);
+  /* files from before per-connection details: give a connection type the standard details if it moved things or already holds some */
+  const had=new Set(rawRels.filter(r=>Array.isArray(r.fields)).map(r=>String(r.id)));
+  const usedBy=new Set();for(const e of entries)for(const l of e.links)if(Object.keys(l.d).length)usedBy.add(l.rel);
+  for(const r of relations)if(!had.has(r.id)&&!r.fields.length&&usedBy.has(r.id))r.fields=defaultLinkFields(d.choices);
   reindex();
 }
 const ser=e=>({id:e.id,type:e.type,name:e.name,full:e.full,aliases:e.aliases,summary:e.summary,desc:e.desc,status:e.status,conf:e.conf,
@@ -217,7 +251,7 @@ function derive(){
   const add=x=>{edges.push(x);ed.get(x.a).push(x);ed.get(x.b).push(x);adj.get(x.a).add(x.b);adj.get(x.b).add(x.a);};
   for(const e of entries)for(const l of e.links){
     const r=R(l.rel);
-    add({id:l.id,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,data:l.data,method:l.method,freq:l.freq,via:l.via,fmt:l.fmt,reqs:l.reqs,vis:true});
+    add({id:l.id,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,d:l.d,lab:linkLabel(l,r),vis:true});
     manual.add(pairKey(e.id,l.to));
   }
   const seen=new Set();
@@ -227,7 +261,7 @@ function derive(){
     for(const m of findMatches(text,e.id)){
       e.mentionIds.add(m.id);
       const k=pairKey(e.id,m.id);if(manual.has(k)||seen.has(k))continue;seen.add(k);
-      add({id:'m:'+k,a:e.id,b:m.id,kind:'mention',rel:'_mention',color:'#afbeeb',flow:false,sym:true,note:'',data:'',method:'',freq:'',vis:true});
+      add({id:'m:'+k,a:e.id,b:m.id,kind:'mention',rel:'_mention',color:'#afbeeb',flow:false,sym:true,note:'',d:{},lab:'',vis:true});
     }
   }
   const groups=new Map();
@@ -464,7 +498,7 @@ function exportEntriesCSV(){
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-entries-'+stamp()+'.csv');
 }
 function exportLinksCSV(){
-  const rows=[['From','Connection','To','What moves','Communication type','How often','Goes through','Data format','Requirements','Note']];
-  for(const e of entries)for(const l of e.links)rows.push([e.name,R(l.rel).name,byId.get(l.to).name,l.data,l.method,l.freq,l.via,l.fmt,l.reqs,l.note]);
+  const cols=linkColumns(),rows=[['From','Connection','To',...cols,'Note']];
+  for(const e of entries)for(const l of e.links){const r=R(l.rel);rows.push([e.name,r.name,byId.get(l.to).name,...cols.map(c=>linkCell(l,r,c)),l.note]);}
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-connections-'+stamp()+'.csv');
 }

@@ -350,3 +350,12 @@ body.tour #mbox{height:min(470px,60vh);transform:translateY(-12vh)}
 .dtab.lists .chin{padding:6px 10px;font-size:13.5px}
 .dtab.lists .ib{height:30px;width:28px}
 @media (max-width:900px){.dtab.lists{grid-template-columns:1fr}}
+/* ---------- per-connection details ---------- */
+.lrow .ldet .lfld{min-width:0}
+.lrow .ldet .lfl{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:0 0 3px 2px}
+.lrow .ldet .combo,.lrow .ldet .combo>input{width:100%}
+.frow{grid-template-columns:1fr 175px auto;align-items:center}
+.frow .fo{grid-column:1/-1}
+.frow .fmv{display:flex;gap:3px}
+.frow .ib{width:28px;height:30px}
+.lglyph{width:22px;text-align:center;color:var(--ink2)}

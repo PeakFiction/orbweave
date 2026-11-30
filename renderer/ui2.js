@@ -47,7 +47,8 @@ function renderIndexBody(){
     const rows=[];
     for(const e of entries)for(const l of e.links){if(ix.rel&&l.rel!==ix.rel)continue;rows.push({e,l,o:byId.get(l.to),r:R(l.rel)});}
     rows.sort((a,b)=>label(a.e).localeCompare(label(b.e)));
-    body.innerHTML=rows.length?`<table class="ix"><thead><tr><th>From</th><th>Connection</th><th>To</th><th>What moves</th><th>Communication type</th><th>How often</th><th>Goes through</th><th>Format</th><th>Requirements</th><th>Note</th></tr></thead><tbody>${rows.map(({e,l,o,r})=>`<tr class="r" data-id="${e.id}"><td class="nmc"><i class="dot" style="--c:${nodeColor(e)}"></i> ${esc(label(e))}</td><td style="color:${r.color}">${esc(r.name)}</td><td class="nmc"><a class="ref" data-go="${o.id}" style="--c:${nodeColor(o)}"><i class="dot" style="--c:${nodeColor(o)}"></i> ${esc(label(o))}</a></td><td>${esc(l.data)}</td><td>${esc(l.method)}</td><td>${esc(l.freq)}</td><td>${esc(l.via)}</td><td>${esc(l.fmt)}</td><td class="muted">${esc(l.reqs)}</td><td class="muted">${esc(l.note)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No connections yet. Open an entry, press edit, and add one under Connections.</div>';
+    const cols=linkColumns();
+    body.innerHTML=rows.length?`<table class="ix"><thead><tr><th>From</th><th>Connection</th><th>To</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Note</th></tr></thead><tbody>${rows.map(({e,l,o,r})=>`<tr class="r" data-id="${e.id}"><td class="nmc"><i class="dot" style="--c:${nodeColor(e)}"></i> ${esc(label(e))}</td><td style="color:${r.color}">${esc(r.name)}</td><td class="nmc"><a class="ref" data-go="${o.id}" style="--c:${nodeColor(o)}"><i class="dot" style="--c:${nodeColor(o)}"></i> ${esc(label(o))}</a></td>${cols.map(c=>`<td>${esc(linkCell(l,r,c))}</td>`).join('')}<td class="muted">${esc(l.note)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No connections yet. Open an entry, press edit, and add one under Connections.</div>';
     return;
   }
   let list=ix.q.trim()?searchEntries(ix.q,{limit:1e9}):entries.slice();
@@ -98,11 +99,12 @@ function openSettings(tab='types',opts={}){
   SET.tab=tab;
   if(opts.select)SET.selType=opts.select;
   if(opts.selectView)SET.selView=opts.selectView;
-  if(!SET.selType||!typeById.has(SET.selType))SET.selType=types[0]?types[0].id:null;
+  if(!SET.selType||(SET.selType!=='__lists'&&!typeById.has(SET.selType)))SET.selType=types[0]?types[0].id:null;
   if(!SET.selRel||!relById.has(SET.selRel))SET.selRel=relations[0]?relations[0].id:null;
   if(!SET.selView||!lenses.some(l=>l.id===SET.selView))SET.selView=lenses[0]?lenses[0].id:null;
   $('#modal').hidden=false;renderSettings();
-  if(opts.list){SET.list=opts.list;renderSettings();setTimeout(()=>{const c=$('#lc-'+SET.list);if(c)c.scrollIntoView({block:'start'});},30);setTimeout(()=>{SET.list=null;},1600);}
+  if(opts.list){SET.selType='__lists';SET.list=opts.list;renderSettings();setTimeout(()=>{const c=$('#lc-'+SET.list);if(c)c.scrollIntoView({block:'start'});},30);setTimeout(()=>{SET.list=null;},1600);}
+  if(opts.field)setTimeout(()=>{const o=$('#mbox .frow[data-fk="'+opts.field+'"] .fo')||$('#mbox .frow[data-fk="'+opts.field+'"] .fl');if(o){o.scrollIntoView({block:'center'});o.focus();}},60);
   if(opts.focusName)setTimeout(()=>{const f=$('#v-name');if(f){f.focus();f.select();}},40);
 }
 function closeModal(){$('#modal').hidden=true;$('#mbox').innerHTML='';}
@@ -110,11 +112,16 @@ function swatchesHTML(cur,attr){
   return `<div class="swatches">${PALETTE.map(c=>`<button class="sw ${c.toLowerCase()===cur.toLowerCase()?'on':''}" ${attr}="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${cur}" data-pick="${attr}" title="Any colour"></div>`;
 }
 function refreshAfterSchema(){renderHud();if(focusId)renderPanel();if(viewMode==='index')renderIndex();need=true;commit();}
-const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['lists','Dropdown lists'],['data','File & backup'],['help','Tutorial & help']];
+const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['data','File & backup'],['help','Tutorial & help']];
 function relPreview(r){
   const a='<b>Maya</b>',b='<b>Calculus</b>';
   return r.sym?`${a} ${esc(r.name)} ${b}, and the same read from either side.`:`${a} ${esc(r.name)} ${b}. Seen from ${b}: “${b} ${esc(invName(r))} ${a}”.`;
 }
+function fieldEditorHTML(h,presets,what){
+  return h.fields.map((f,i)=>`<div class="frow" data-i="${i}" data-fk="${esc(f.key)}"><input class="fl" value="${esc(f.label)}" placeholder="Field name" aria-label="Field name"><select class="fk" aria-label="Kind of field">${FIELD_KINDS.map(([k,n])=>`<option value="${k}" ${f.kind===k?'selected':''}>${n}</option>`).join('')}</select><span class="fmv"><button class="ib" data-fmv="${i}:-1" title="Move up" ${i===0?'disabled':''}>↑</button><button class="ib" data-fmv="${i}:1" title="Move down" ${i===h.fields.length-1?'disabled':''}>↓</button><button class="ib del" data-fdel="${i}" title="Remove this field">✕</button></span>${f.kind==='choice'?`<input class="fo" value="${esc(f.options)}" placeholder="The choices, separated by commas (e.g. Daily, Weekly, Monthly)" aria-label="Choices">`:''}</div>`).join('')
+  +`<div class="starters" style="margin-top:8px"><button class="btn sm" data-fadd="1">＋ Add a field</button><span class="muted small">or quickly:</span>${presets.map((f,i)=>`<button class="tdot" data-fpreset="${i}">＋ ${esc(f.label)}</button>`).join('')}</div>`;
+}
+const REL_PRESETS=()=>defaultLinkFields().concat([normField({key:'owner',label:'Owner',kind:'text'}),normField({key:'amount',label:'Amount',kind:'number'}),normField({key:'dt',label:'Date',kind:'date'})]);
 function listCardHTML(k,title,hint){
   const L=choices[k];
   return `<div class="card lcard ${SET.list===k?'flash':''}" id="lc-${k}"><div class="lhead"><h4>${esc(title)}</h4><span class="muted small">${L.length} choice${L.length===1?'':'s'}</span></div>
@@ -139,8 +146,13 @@ function renderSettings(){
     const have=new Set(types.map(x=>x.name.toLowerCase())),sugg=STARTER_CATEGORIES.filter(c=>!have.has(c.name.toLowerCase()));
     const side=`<div class="side" id="set-side">${types.map(x=>`<button class="fchip ${t&&x.id===t.id?'on':''}" data-seltype="${esc(x.id)}" style="--c:${x.color}">${shapeSVG(x.shape,x.color,22)}<span>${esc(x.name)}</span><span class="n">${cnt.get(x.id)||0}</span></button>`).join('')}
       <button class="btn sm" style="margin:10px 8px" data-newtype="1">＋ New category</button>
+      <div class="muted small" style="margin:12px 8px 4px">For every entry</div><button class="fchip ${SET.selType==='__lists'?'on':''}" data-seltype="__lists"><span class="lglyph">☰</span><span>Status &amp; privacy choices</span></button>
       ${sugg.length?`<div class="muted small" style="margin:12px 8px 4px">Suggestions (one click)</div><div class="starters side">${sugg.map(c=>`<button class="tdot" data-addstarter="${esc(c.name)}">＋ ${esc(c.name)}</button>`).join('')}</div>`:''}</div>`;
-    if(!t){
+    if(SET.selType==='__lists'){
+      body=`<div class="mb">${side}<div class="scroll dtab lists">
+      <p class="muted" style="font-size:13px;margin:6px 0 4px">The suggestions that drop down for “Status” and “Privacy label” on every entry. You can still type anything. Changing a list does not change entries that already use another value. Saved inside this file.</p>
+      ${CHOICE_LISTS.map(([k,title,hint])=>listCardHTML(k,title,hint)).join('')}</div></div>`;
+    }else if(!t){
       body=`<div class="mb">${side}<div class="scroll"><div class="empty">No categories yet.<br><br>A category says what kind of thing an entry is, like Person, Course or Idea. Pick a suggestion on the left, or make your own with “New category”. Every category can have its own colour, shape and extra fields.</div></div></div>`;
     }else{
       body=`<div class="mb">${side}
@@ -149,8 +161,7 @@ function renderSettings(){
       <label class="l">Shape on the map</label><div class="shapes">${SHAPES.map(s=>`<button class="shp ${t.shape===s?'on':''}" data-tshape="${s}" title="${s}">${shapeSVG(s,t.color)}</button>`).join('')}</div>
       <label class="l">Symbol inside the shape <span class="muted" style="text-transform:none;letter-spacing:0">(optional: 1–2 characters or an emoji)</span></label><input class="f" id="t-glyph" maxlength="2" style="width:90px" value="${esc(t.glyph)}" autocomplete="off">
       <label class="l">Extra fields for every ${esc(t.name)}</label>
-      ${t.fields.map((f,i)=>`<div class="frow" data-i="${i}"><input class="fl" value="${esc(f.label)}" placeholder="Field name"><select class="fk">${FIELD_KINDS.map(([k,n])=>`<option value="${k}" ${f.kind===k?'selected':''}>${n}</option>`).join('')}</select>${f.kind==='choice'?`<input class="fo" value="${esc(f.options)}" placeholder="Choices, comma separated">`:'<span></span>'}<button class="x" data-fdel="${i}">✕</button></div>`).join('')}
-      <div class="starters" style="margin-top:8px"><button class="btn sm" data-fadd="1">＋ Add a field</button><span class="muted small">or quickly:</span>${FIELD_PRESETS.map((f,i)=>`<button class="tdot" data-fpreset="${i}">＋ ${esc(f.label)}</button>`).join('')}</div>
+      ${fieldEditorHTML(t,FIELD_PRESETS)}
       <div class="pfoot"><button class="btn ghost" data-deltype="1">Delete this category…</button></div></div></div>`;
     }
   }else if(SET.tab==='rels'){
@@ -164,8 +175,11 @@ function renderSettings(){
       <label class="l">Direction</label><div class="seg2"><button class="${r.sym?'':'on'}" data-rdir="one">One direction</button><button class="${r.sym?'on':''}" data-rdir="both">Same both ways</button></div>
       ${r.sym?'':`<label class="l">Seen from the other side (B … A)</label><input class="f" id="r-inv" value="${esc(r.inverse)}" placeholder="e.g. is taught by" autocomplete="off">`}
       <div class="preview">${relPreview(r)}</div>
-      <div class="opts"><label class="chk"><input type="checkbox" id="r-flow" ${r.flow?'checked':''}> Something moves along it (information, money, work, items…). Adds “what moves, how, how often” fields, little moving dots on the map, and the “Where it leads / Where it comes from” buttons.</label></div>
       <label class="l">Colour</label>${swatchesHTML(r.color,'data-rcolor')}
+      <div class="opts"><label class="chk"><input type="checkbox" id="r-flow" ${r.flow?'checked':''}> Something moves along it (information, money, work, items…). Shows little moving dots on the map and the “Where it leads / Where it comes from” buttons.</label></div>
+      <label class="l">Details to fill in on every “${esc(r.name)}” connection</label>
+      <div class="muted small" style="margin:-2px 0 6px">Pick what you want to record on each one: choices from a list, short text, long text, a number, a date, or another entry. Only this connection type gets these.</div>
+      ${fieldEditorHTML(r,REL_PRESETS())}
       <div class="pfoot"><button class="btn ghost" data-delrel="1" ${r.id==='related'?'disabled style="opacity:.4" title="This one is always kept"':''}>Delete this connection type…</button></div></div></div>`;
   }else if(SET.tab==='views'){
     const v=lenses.find(x=>x.id===SET.selView);
@@ -187,10 +201,6 @@ function renderSettings(){
       <div><label class="l" for="v-tags">Only entries tagged <span class="muted" style="text-transform:none;letter-spacing:0">(comma separated)</span></label><input class="f" id="v-tags" value="${esc(v.tags.join(', '))}" placeholder="any tag" autocomplete="off"></div></div>
       <div class="pfoot"><button class="btn primary" data-vshow="1">Show this view now</button><button class="btn ghost" data-vdel="1">Delete this view…</button></div></div></div>`;
     }
-  }else if(SET.tab==='lists'){
-    body=`<div class="mb"><div class="scroll dtab lists">
-      <p class="muted" style="font-size:13px;margin:6px 0 4px">These are the suggestions that drop down when you fill in a field. You can still type anything you like. Changing a list does not change entries that already use another value. The lists are saved inside this file.</p>
-      ${CHOICE_LISTS.map(([k,title,hint])=>listCardHTML(k,title,hint)).join('')}</div></div>`;
   }else if(SET.tab==='data'){
     body=`<div class="mb"><div class="scroll dtab">
       <div class="card"><h4>Your file</h4>
@@ -229,7 +239,7 @@ function rerenderKeepingFocus(){
 }
 $('#modal').addEventListener('input',ev=>{
   const t=ev.target,ty=typeById.get(SET.selType),rl=relById.get(SET.selRel),vw=lenses.find(x=>x.id===SET.selView);
-  if(SET.tab==='lists'){if(t.dataset.ck){choices[t.dataset.ck][+t.dataset.ci]=t.value;commit();}return;}
+  if(t.dataset&&t.dataset.ck){choices[t.dataset.ck][+t.dataset.ci]=t.value;commit();return;}
   if(SET.tab==='views'){
     if(!vw)return;
     if(t.id==='v-name')vw.name=t.value||'View';
@@ -245,8 +255,8 @@ $('#modal').addEventListener('input',ev=>{
   if(SET.tab==='types'&&ty){
     if(t.id==='t-name')ty.name=t.value||'Category';
     else if(t.id==='t-glyph')ty.glyph=t.value;
-    else if(t.classList.contains('fl'))ty.fields[+t.closest('.frow').dataset.i].label=t.value;
-    else if(t.classList.contains('fo'))ty.fields[+t.closest('.frow').dataset.i].options=t.value;
+    else if(t.classList.contains('fl')){ty.fields[+t.closest('.frow').dataset.i].label=t.value;refreshAfterSchema();return;}
+    else if(t.classList.contains('fo')){ty.fields[+t.closest('.frow').dataset.i].options=t.value;refreshAfterSchema();return;}
     else if(t.classList.contains('fk')){ty.fields[+t.closest('.frow').dataset.i].kind=t.value;refreshAfterSchema();renderSettings();return;}
     else if(t.dataset.pick==='data-tcolor')ty.color=t.value;
     else return;
@@ -255,7 +265,10 @@ $('#modal').addEventListener('input',ev=>{
   if(SET.tab==='rels'&&rl){
     if(t.id==='r-name'){rl.name=t.value||'is related to';if(rl.sym)rl.inverse=rl.name;}
     else if(t.id==='r-inv')rl.inverse=t.value;
-    else if(t.id==='r-flow')rl.flow=t.checked;
+    else if(t.id==='r-flow'){rl.flow=t.checked;if(rl.flow&&!rl.fields.length){rl.fields=defaultLinkFields();derive();refreshAfterSchema();renderSettings();return;}}
+    else if(t.classList.contains('fl')){rl.fields[+t.closest('.frow').dataset.i].label=t.value;derive();refreshAfterSchema();return;}
+    else if(t.classList.contains('fo')){rl.fields[+t.closest('.frow').dataset.i].options=t.value;refreshAfterSchema();return;}
+    else if(t.classList.contains('fk')){rl.fields[+t.closest('.frow').dataset.i].kind=t.value;derive();refreshAfterSchema();renderSettings();return;}
     else if(t.dataset.pick==='data-rcolor')rl.color=t.value;
     else return;
     derive();refreshAfterSchema();
@@ -264,7 +277,7 @@ $('#modal').addEventListener('input',ev=>{
   }
 });
 $('#modal').addEventListener('change',ev=>{
-  const t=ev.target;if(SET.tab!=='lists'||!t.dataset.ck)return;
+  const t=ev.target;if(!t.dataset||!t.dataset.ck)return;
   const k=t.dataset.ck,clean=normChoices(choices)[k];
   if(JSON.stringify(clean)!==JSON.stringify(choices[k])){choices[k]=clean;commit();rerenderKeepingFocus();}
 });
@@ -281,7 +294,7 @@ $('#modal').addEventListener('click',ev=>{
   if((b=q('[data-seltype]'))){SET.selType=b.dataset.seltype;renderSettings();return;}
   if((b=q('[data-selrel]'))){SET.selRel=b.dataset.selrel;renderSettings();return;}
   if((b=q('[data-selview]'))){SET.selView=b.dataset.selview;renderSettings();return;}
-  if(SET.tab==='lists'){
+  {
     if((b=q('[data-cmv]'))){const [k,i,d]=b.dataset.cmv.split(':'),L=choices[k],a=+i,c=a+(+d);if(c>=0&&c<L.length){[L[a],L[c]]=[L[c],L[a]];listsChanged(k);}return;}
     if((b=q('[data-cdel]'))){const [k,i]=b.dataset.cdel.split(':');choices[k].splice(+i,1);listsChanged(k);return;}
     if((b=q('[data-caddbtn]'))){addChoice(b.dataset.caddbtn);return;}
@@ -294,9 +307,14 @@ $('#modal').addEventListener('click',ev=>{
   if((b=q('[data-tshape]'))&&ty){ty.shape=b.dataset.tshape;renderSettings();refreshAfterSchema();return;}
   if(q('[data-newtype]')){askCategory().then(t=>{if(t){SET.selType=t.id;refreshAfterSchema();renderSettings();}});return;}
   if((b=q('[data-addstarter]'))){const t=addCategory(b.dataset.addstarter);SET.selType=t.id;refreshAfterSchema();renderSettings();return;}
-  if(q('[data-fadd]')&&ty){ty.fields.push(normField({label:'New field'}));renderSettings();refreshAfterSchema();setTimeout(()=>{const f=$$('#mbox .fl').pop();if(f){f.focus();f.select();}},40);return;}
-  if((b=q('[data-fpreset]'))&&ty){ty.fields.push(normField(FIELD_PRESETS[+b.dataset.fpreset]));renderSettings();refreshAfterSchema();return;}
-  if((b=q('[data-fdel]'))&&ty){ty.fields.splice(+b.dataset.fdel,1);renderSettings();refreshAfterSchema();return;}
+  const fh=SET.tab==='rels'?rl:(SET.tab==='types'?ty:null),fdone=()=>{derive();renderSettings();refreshAfterSchema();};
+  if(q('[data-fadd]')&&fh){fh.fields.push(normField({label:'New field'}));fdone();setTimeout(()=>{const f=$$('#mbox .fl').pop();if(f){f.scrollIntoView({block:'center'});f.focus();f.select();}},40);return;}
+  if((b=q('[data-fpreset]'))&&fh){
+    const p=(SET.tab==='rels'?REL_PRESETS():FIELD_PRESETS)[+b.dataset.fpreset],nf=normField(p);
+    if(fh.fields.some(x=>x.key===nf.key))nf.key=uid('f');
+    fh.fields.push(nf);fdone();return;}
+  if((b=q('[data-fdel]'))&&fh){fh.fields.splice(+b.dataset.fdel,1);fdone();return;}
+  if((b=q('[data-fmv]'))&&fh){const [i,d]=b.dataset.fmv.split(':').map(Number),c=i+d;if(c>=0&&c<fh.fields.length){[fh.fields[i],fh.fields[c]]=[fh.fields[c],fh.fields[i]];fdone();}return;}
   if(q('[data-deltype]')&&ty){
     const n=entries.filter(e=>e.type===ty.id).length,dest=types.find(x=>x.id!==ty.id);
     if(n&&!dest){toast('This is your only category and it has entries. Make another category first, or delete the entries.',{warn:true,ms:6000});return;}
