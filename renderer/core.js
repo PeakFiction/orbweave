@@ -93,7 +93,7 @@ function mk(o){
     urls:Array.isArray(o.urls)?o.urls.filter(u=>u&&u.url).map(u=>({label:String(u.label||''),url:String(u.url)})):[],
     tags:arr(o.tags),custom:o.custom&&typeof o.custom==='object'?Object.assign({},o.custom):{},
     links:Array.isArray(o.links)?o.links.filter(l=>l&&l.to).map(l=>({id:String(l.id||uid('l')),to:String(l.to),rel:String(l.rel||'related'),
-      note:String(l.note??l.label??''),data:String(l.data||''),method:String(l.method||''),freq:String(l.freq||'')})):[],
+      note:String(l.note??l.label??''),data:String(l.data||''),method:String(l.method||''),freq:String(l.freq||''),via:String(l.via||''),fmt:String(l.fmt||''),reqs:String(l.reqs||'')})):[],
     image:o.image&&o.image.file?{file:String(o.image.file)}:null,
     noauto:!!o.noauto,pinned:!!o.pinned,starred:!!o.starred,
     x:Number.isFinite(x)?x:undefined,y:Number.isFinite(y)?y:undefined,vx:0,vy:0,r:9,deg:0,vis:true,visDeg:0,
@@ -193,7 +193,7 @@ function derive(){
   const add=x=>{edges.push(x);ed.get(x.a).push(x);ed.get(x.b).push(x);adj.get(x.a).add(x.b);adj.get(x.b).add(x.a);};
   for(const e of entries)for(const l of e.links){
     const r=R(l.rel);
-    add({id:l.id,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,data:l.data,method:l.method,freq:l.freq,vis:true});
+    add({id:l.id,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,data:l.data,method:l.method,freq:l.freq,via:l.via,fmt:l.fmt,reqs:l.reqs,vis:true});
     manual.add(pairKey(e.id,l.to));
   }
   const seen=new Set();
@@ -440,7 +440,7 @@ function exportEntriesCSV(){
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-entries-'+stamp()+'.csv');
 }
 function exportLinksCSV(){
-  const rows=[['From','Connection','To','What moves','How','How often','Note']];
-  for(const e of entries)for(const l of e.links)rows.push([e.name,R(l.rel).name,byId.get(l.to).name,l.data,l.method,l.freq,l.note]);
+  const rows=[['From','Connection','To','What moves','Communication type','How often','Goes through','Data format','Requirements','Note']];
+  for(const e of entries)for(const l of e.links)rows.push([e.name,R(l.rel).name,byId.get(l.to).name,l.data,l.method,l.freq,l.via,l.fmt,l.reqs,l.note]);
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-connections-'+stamp()+'.csv');
 }

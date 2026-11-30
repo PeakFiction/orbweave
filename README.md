@@ -7,6 +7,7 @@ A private, offline map for anything you want to understand and connect: people, 
 - **Automatic links.** Write another entry's name in a description and the two connect on their own.
 - **Views you design.** Save which categories, connection types and entries to show, and switch between views in one click.
 - **Follow what moves.** Mark a connection type as carrying something (work, information, money) to see moving dots and follow it forward or back along the chain.
+- **Connection details.** Record what moves, the communication type (API, file transfer, email, by hand), how often, what it goes through (an intermediary), the data format and any requirements, on each individual connection. All of it appears in the Index table and the CSV export.
 - **One-time tutorial.** A short guided tour on a practice map the first time the app opens. Replay it any time from Settings, in a new file or one full of entries. It never touches your data.
 - **Local only.** One file on your computer. No account, no cloud, no AI, no telemetry. The app blocks all network requests.
 - **Optional password.** Encrypts the whole file (scrypt + AES-256-GCM). There is no reset.

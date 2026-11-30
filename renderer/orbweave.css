@@ -173,7 +173,8 @@ details.sec>summary .hint{margin-left:auto;text-transform:none;letter-spacing:0;
 .lrow .cn:hover{background:rgba(255,255,255,.12)}
 .lrow .ldet{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .lrow .ldet input{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:5px 8px;outline:0;font-size:12.5px}
-.lrow .ldet input:focus{border-color:var(--accent)}
+.lrow .ldet textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:5px 8px;outline:0;font-size:12.5px}
+.lrow .ldet input:focus,.lrow .ldet textarea:focus{border-color:var(--accent)}
 .lrow .ldet .wide{grid-column:1/-1}
 .urlrow{display:grid;grid-template-columns:.8fr 1.6fr auto;gap:6px;margin:5px 0}
 .urlrow input{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:5px 8px;outline:0;font-size:13px;min-width:0}

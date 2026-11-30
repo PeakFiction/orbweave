@@ -227,7 +227,13 @@ function connGroups(e){
   const ord=new Map(relations.map((r,i)=>[r.id,i]));
   return [...groups.entries()].sort((a,b)=>ord.get(a[1].r.id)-ord.get(b[1].r.id)||a[0].localeCompare(b[0])).map(g=>g[1]);
 }
-const linkDetail=x=>[x.data,x.method,x.freq].filter(Boolean).join(' · ')+(x.note?(x.data||x.method||x.freq?' — ':'')+x.note:'');
+const hasLinkDetail=x=>!!(x.data||x.method||x.freq||x.via||x.fmt||x.reqs);
+const linkDetail=x=>{
+  const main=[x.data,x.method,x.freq,x.via?'via '+x.via:'',x.fmt].filter(Boolean).join(' · ');
+  const extra=[x.reqs?'Requires: '+x.reqs:'',x.note].filter(Boolean).join(' — ');
+  return main+(main&&extra?' — ':'')+extra;
+};
+const detOpen=new Set();
 function factsHTML(e){
   const rows=[],t=T(e);
   const add=(k,v)=>{if(v!==''&&v!=null)rows.push(`<div class="fk">${esc(k)}</div><div class="fv">${v}</div>`);};
@@ -291,14 +297,17 @@ function lrowsHTML(e){
     if(x.kind!=='link'||(x.a!==e.id&&x.b!==e.id))continue;
     const out=x.a===e.id,other=byId.get(out?x.b:x.a),r=R(x.rel);
     const opts=relations.map(rr=>{const nm=out?rr.name:invName(rr);return `<option value="${esc(rr.id)}" ${rr.id===x.rel?'selected':''}>${esc(nm)}</option>`;}).join('');
-    const det=r.flow;
+    const det=r.flow||hasLinkDetail(x)||detOpen.has(x.id);
     rows.push(`<div class="lrow"><div class="top"><select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>
       <button class="cn" data-act="goto" data-id="${other.id}" style="--c:${nodeColor(other)}"><i class="dot"></i>${esc(label(other))}</button>
       <button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
       <div class="ldet">
-        ${det?`<input class="lf wide" data-lid="${x.id}" data-f="data" placeholder="What moves along it? (information, money, work…)" value="${esc(x.data)}">
-        <input class="lf" data-lid="${x.id}" data-f="method" list="dl-method" placeholder="How? (email, by hand…)" value="${esc(x.method)}">
-        <input class="lf" data-lid="${x.id}" data-f="freq" list="dl-freq" placeholder="How often?" value="${esc(x.freq)}">`:''}
+        ${det?`<input class="lf wide" data-lid="${x.id}" data-f="data" placeholder="What data or thing moves along it? (orders, invoices, work…)" value="${esc(x.data)}">
+        <input class="lf" data-lid="${x.id}" data-f="method" list="dl-method" placeholder="Communication type (API, file transfer…)" value="${esc(x.method)}">
+        <input class="lf" data-lid="${x.id}" data-f="freq" list="dl-freq" placeholder="How often?" value="${esc(x.freq)}">
+        <input class="lf wide" data-lid="${x.id}" data-f="via" list="dl-entries" placeholder="Goes through (broker, gateway, person…)" value="${esc(x.via)}">
+        <input class="lf" data-lid="${x.id}" data-f="fmt" list="dl-fmt" placeholder="Format (JSON, CSV…)" value="${esc(x.fmt)}">
+        <textarea class="lf wide" rows="2" data-lid="${x.id}" data-f="reqs" placeholder="Requirements or conditions (security, approval, timing…)">${esc(x.reqs)}</textarea>`:`<button class="btn sm ghost" data-act="ldet" data-lid="${x.id}">＋ Details (what moves, how, through what…)</button>`}
         <input class="lf wide" data-lid="${x.id}" data-f="note" placeholder="Note about this connection (optional)" value="${esc(x.note)}"></div></div>`);
   }
   return rows.join('')||'<div class="muted" style="font-size:13px">None yet. Anything mentioned in the description connects on its own; use the boxes below for the rest.</div>';
@@ -353,6 +362,7 @@ function editHTML(e){
 function renderPanel(){
   const e=byId.get(focusId);if(!e){unfocus();return;}
   const body=$('#pbody'),st=body.scrollTop;
+  const dle=$('#dl-entries');if(dle)dle.innerHTML=entries.filter(x=>x.id!==e.id).map(x=>`<option value="${esc(x.name)}">`).join('');
   body.innerHTML=editing?editHTML(e):readHTML(e);
   body.scrollTop=st;
   if(editing){updateAutolinks(e);setupImgDrop();}
@@ -427,6 +437,7 @@ panelEl.addEventListener('click',ev=>{
     case 'newtype':
       createCategoryFlow().then(nt=>{if(nt&&byId.has(e.id)){e.type=nt.id;touch(e);derive();renderPanel();commit();}});break;
     case 'urladd':e.urls.push({label:'',url:''});renderPanel();break;
+    case 'ldet':detOpen.add(b.dataset.lid);renderPanel();break;
     case 'urldel':e.urls.splice(+b.dataset.i,1);touch(e);renderPanel();commit();break;
     case 'imgpick':$('#file-img').click();break;
     case 'imgdel':e.image=null;touch(e);derive();renderPanel();commit();break;
