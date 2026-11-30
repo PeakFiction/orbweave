@@ -102,6 +102,7 @@ function openSettings(tab='types',opts={}){
   if(!SET.selRel||!relById.has(SET.selRel))SET.selRel=relations[0]?relations[0].id:null;
   if(!SET.selView||!lenses.some(l=>l.id===SET.selView))SET.selView=lenses[0]?lenses[0].id:null;
   $('#modal').hidden=false;renderSettings();
+  if(opts.list){SET.list=opts.list;renderSettings();setTimeout(()=>{const c=$('#lc-'+SET.list);if(c)c.scrollIntoView({block:'start'});},30);setTimeout(()=>{SET.list=null;},1600);}
   if(opts.focusName)setTimeout(()=>{const f=$('#v-name');if(f){f.focus();f.select();}},40);
 }
 function closeModal(){$('#modal').hidden=true;$('#mbox').innerHTML='';}
@@ -109,10 +110,24 @@ function swatchesHTML(cur,attr){
   return `<div class="swatches">${PALETTE.map(c=>`<button class="sw ${c.toLowerCase()===cur.toLowerCase()?'on':''}" ${attr}="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${cur}" data-pick="${attr}" title="Any colour"></div>`;
 }
 function refreshAfterSchema(){renderHud();if(focusId)renderPanel();if(viewMode==='index')renderIndex();need=true;commit();}
-const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['data','File & backup'],['help','Tutorial & help']];
+const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['lists','Dropdown lists'],['data','File & backup'],['help','Tutorial & help']];
 function relPreview(r){
   const a='<b>Maya</b>',b='<b>Calculus</b>';
   return r.sym?`${a} ${esc(r.name)} ${b}, and the same read from either side.`:`${a} ${esc(r.name)} ${b}. Seen from ${b}: “${b} ${esc(invName(r))} ${a}”.`;
+}
+function listCardHTML(k,title,hint){
+  const L=choices[k];
+  return `<div class="card lcard ${SET.list===k?'flash':''}" id="lc-${k}"><div class="lhead"><h4>${esc(title)}</h4><span class="muted small">${L.length} choice${L.length===1?'':'s'}</span></div>
+    <div class="muted small" style="margin:-2px 0 10px">${esc(hint)}</div>
+    <div class="chlist">${L.map((v,i)=>`<div class="chrow"><input class="f chin" id="ch-${k}-${i}" data-ck="${k}" data-ci="${i}" value="${esc(v)}" autocomplete="off" aria-label="${esc(title)} choice ${i+1}"><button class="ib" data-cmv="${k}:${i}:-1" title="Move up" ${i===0?'disabled':''}>↑</button><button class="ib" data-cmv="${k}:${i}:1" title="Move down" ${i===L.length-1?'disabled':''}>↓</button><button class="ib del" data-cdel="${k}:${i}" title="Remove">✕</button></div>`).join('')||'<div class="muted small">Empty. Add one below.</div>'}</div>
+    <div class="chadd"><input class="f" id="ca-${k}" data-cadd="${k}" placeholder="Add a choice, then press Enter" autocomplete="off"><button class="btn sm" data-caddbtn="${k}">Add</button></div>
+    <div class="btnrow"><button class="btn sm ghost" data-csort="${k}">Sort A–Z</button><button class="btn sm ghost" data-creset="${k}">Reset to defaults</button></div></div>`;
+}
+function listsChanged(k){commit();rerenderKeepingFocus();}
+function addChoice(k){
+  const inp=$('#ca-'+k),v=inp?inp.value.trim():'';
+  if(v&&!choices[k].some(x=>x.toLowerCase()===v.toLowerCase())){choices[k].push(v);commit();}
+  renderSettings();const n=$('#ca-'+k);if(n)n.focus();
 }
 function renderSettings(){
   if($('#modal').hidden)return;
@@ -172,6 +187,10 @@ function renderSettings(){
       <div><label class="l" for="v-tags">Only entries tagged <span class="muted" style="text-transform:none;letter-spacing:0">(comma separated)</span></label><input class="f" id="v-tags" value="${esc(v.tags.join(', '))}" placeholder="any tag" autocomplete="off"></div></div>
       <div class="pfoot"><button class="btn primary" data-vshow="1">Show this view now</button><button class="btn ghost" data-vdel="1">Delete this view…</button></div></div></div>`;
     }
+  }else if(SET.tab==='lists'){
+    body=`<div class="mb"><div class="scroll dtab lists">
+      <p class="muted" style="font-size:13px;margin:6px 0 4px">These are the suggestions that drop down when you fill in a field. You can still type anything you like. Changing a list does not change entries that already use another value. The lists are saved inside this file.</p>
+      ${CHOICE_LISTS.map(([k,title,hint])=>listCardHTML(k,title,hint)).join('')}</div></div>`;
   }else if(SET.tab==='data'){
     body=`<div class="mb"><div class="scroll dtab">
       <div class="card"><h4>Your file</h4>
@@ -210,6 +229,7 @@ function rerenderKeepingFocus(){
 }
 $('#modal').addEventListener('input',ev=>{
   const t=ev.target,ty=typeById.get(SET.selType),rl=relById.get(SET.selRel),vw=lenses.find(x=>x.id===SET.selView);
+  if(SET.tab==='lists'){if(t.dataset.ck){choices[t.dataset.ck][+t.dataset.ci]=t.value;commit();}return;}
   if(SET.tab==='views'){
     if(!vw)return;
     if(t.id==='v-name')vw.name=t.value||'View';
@@ -243,6 +263,16 @@ $('#modal').addEventListener('input',ev=>{
     else rerenderKeepingFocus();
   }
 });
+$('#modal').addEventListener('change',ev=>{
+  const t=ev.target;if(SET.tab!=='lists'||!t.dataset.ck)return;
+  const k=t.dataset.ck,clean=normChoices(choices)[k];
+  if(JSON.stringify(clean)!==JSON.stringify(choices[k])){choices[k]=clean;commit();rerenderKeepingFocus();}
+});
+$('#modal').addEventListener('keydown',ev=>{
+  const t=ev.target;
+  if(ev.key==='Enter'&&t.dataset&&t.dataset.cadd){ev.preventDefault();addChoice(t.dataset.cadd);}
+  else if(ev.key==='Enter'&&t.classList&&t.classList.contains('chin')){ev.preventDefault();t.blur();}
+});
 $('#modal').addEventListener('click',ev=>{
   const q=s=>ev.target.closest(s);
   if(q('[data-mclose]')){closeModal();return;}
@@ -251,6 +281,13 @@ $('#modal').addEventListener('click',ev=>{
   if((b=q('[data-seltype]'))){SET.selType=b.dataset.seltype;renderSettings();return;}
   if((b=q('[data-selrel]'))){SET.selRel=b.dataset.selrel;renderSettings();return;}
   if((b=q('[data-selview]'))){SET.selView=b.dataset.selview;renderSettings();return;}
+  if(SET.tab==='lists'){
+    if((b=q('[data-cmv]'))){const [k,i,d]=b.dataset.cmv.split(':'),L=choices[k],a=+i,c=a+(+d);if(c>=0&&c<L.length){[L[a],L[c]]=[L[c],L[a]];listsChanged(k);}return;}
+    if((b=q('[data-cdel]'))){const [k,i]=b.dataset.cdel.split(':');choices[k].splice(+i,1);listsChanged(k);return;}
+    if((b=q('[data-caddbtn]'))){addChoice(b.dataset.caddbtn);return;}
+    if((b=q('[data-csort]'))){choices[b.dataset.csort].sort((x,y)=>x.localeCompare(y));listsChanged(b.dataset.csort);return;}
+    if((b=q('[data-creset]'))){choices[b.dataset.creset]=DEFAULT_CHOICES[b.dataset.creset].slice();listsChanged(b.dataset.creset);return;}
+  }
   const ty=typeById.get(SET.selType),rl=relById.get(SET.selRel),vw=lenses.find(x=>x.id===SET.selView);
   /* categories */
   if((b=q('[data-tcolor]'))&&ty){ty.color=b.dataset.tcolor;renderSettings();refreshAfterSchema();return;}

@@ -113,6 +113,29 @@ function reindex(){
     for(const l of e.links){if(!relById.has(l.rel))l.rel='related';if(seen.has(l.id))l.id=uid('l');seen.add(l.id);}
   }
 }
+const CHOICE_LISTS=[
+  ['method','Communication type','How one thing talks to another: shown on every connection.'],
+  ['fmt','Data format','What the data looks like when it moves.'],
+  ['freq','How often','How frequently something moves or happens.'],
+  ['status','Status','Where an entry stands.'],
+  ['privacy','Privacy label','How private an entry is.']];
+const DEFAULT_CHOICES={
+  method:['By hand','Email','Meeting','Phone call','File or document','App or website','Automatic','API (web service)','Message queue','File transfer','Database link','Webhook or event','Scheduled batch job','Shared folder'],
+  fmt:['JSON','XML','CSV','Spreadsheet','PDF','Plain text','Database rows','Message','Paper'],
+  freq:['All the time','Daily','Weekly','Monthly','Once a term or quarter','Once a year','When needed'],
+  status:['Idea','To do','In progress','Done','On hold','Active','Archived'],
+  privacy:['Public','Shared with a few people','Private','Confidential']};
+let choices=normChoices();
+function normChoices(c){
+  const out={};
+  for(const k of Object.keys(DEFAULT_CHOICES)){
+    if(c&&Array.isArray(c[k])){
+      const seen=new Set();out[k]=[];
+      for(const v of c[k]){const s=String(v??'').trim().slice(0,80);if(s&&!seen.has(s.toLowerCase())){seen.add(s.toLowerCase());out[k].push(s);}if(out[k].length>=100)break;}
+    }else out[k]=DEFAULT_CHOICES[k].slice();
+  }
+  return out;
+}
 function loadData(d){
   if(!d||typeof d!=='object')d={};
   types=(Array.isArray(d.types)?d.types:[]).filter(t=>t&&typeof t==='object').map(normType);
@@ -121,13 +144,14 @@ function loadData(d){
   lenses=Array.isArray(d.lenses)?d.lenses.filter(l=>l&&l.name).map(normLens):[];
   const raw=Array.isArray(d.entries)?d.entries:[];
   entries=raw.map(mk);
+  choices=normChoices(d.choices);
   reindex();
 }
 const ser=e=>({id:e.id,type:e.type,name:e.name,full:e.full,aliases:e.aliases,summary:e.summary,desc:e.desc,status:e.status,conf:e.conf,
   importance:e.importance,classification:e.classification,source:e.source,reviewed:e.reviewed,where:e.where,contact:e.contact,urls:e.urls,
   tags:e.tags,custom:e.custom,links:e.links,image:e.image,noauto:e.noauto,pinned:e.pinned,starred:e.starred,
   x:Math.round(e.x)||0,y:Math.round(e.y)||0,created:e.created,updated:e.updated});
-function serialize(){return {app:'orbweave',v:1,savedAt:new Date().toISOString(),types,relations,lenses,entries:entries.map(ser)};}
+function serialize(){return {app:'orbweave',v:1,savedAt:new Date().toISOString(),types,relations,lenses,choices,entries:entries.map(ser)};}
 
 
 /* ---------------- adding categories and connection types ---------------- */

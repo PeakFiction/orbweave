@@ -234,6 +234,7 @@ const linkDetail=x=>{
   return main+(main&&extra?' — ':'')+extra;
 };
 const detOpen=new Set();
+const comboIn=(cls,attrs,key,val,ph,wrap='',extra='')=>`<span class="combo ${wrap}"><input class="${cls}" ${attrs} data-combo="${key}" ${extra} placeholder="${esc(ph)}" value="${esc(val)}" autocomplete="off"><i class="cv" aria-hidden="true">▾</i></span>`;
 function factsHTML(e){
   const rows=[],t=T(e);
   const add=(k,v)=>{if(v!==''&&v!=null)rows.push(`<div class="fk">${esc(k)}</div><div class="fv">${v}</div>`);};
@@ -303,10 +304,10 @@ function lrowsHTML(e){
       <button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
       <div class="ldet">
         ${det?`<input class="lf wide" data-lid="${x.id}" data-f="data" placeholder="What data or thing moves along it? (orders, invoices, work…)" value="${esc(x.data)}">
-        <input class="lf" data-lid="${x.id}" data-f="method" list="dl-method" placeholder="Communication type (API, file transfer…)" value="${esc(x.method)}">
-        <input class="lf" data-lid="${x.id}" data-f="freq" list="dl-freq" placeholder="How often?" value="${esc(x.freq)}">
-        <input class="lf wide" data-lid="${x.id}" data-f="via" list="dl-entries" placeholder="Goes through (broker, gateway, person…)" value="${esc(x.via)}">
-        <input class="lf" data-lid="${x.id}" data-f="fmt" list="dl-fmt" placeholder="Format (JSON, CSV…)" value="${esc(x.fmt)}">
+        ${comboIn('lf',`data-lid="${x.id}" data-f="method"`,'method',x.method,'Communication type')}
+        ${comboIn('lf',`data-lid="${x.id}" data-f="freq"`,'freq',x.freq,'How often?')}
+        ${comboIn('lf',`data-lid="${x.id}" data-f="via"`,'entries',x.via,'Goes through (broker, gateway, person…)','wide')}
+        ${comboIn('lf',`data-lid="${x.id}" data-f="fmt"`,'fmt',x.fmt,'Data format')}
         <textarea class="lf wide" rows="2" data-lid="${x.id}" data-f="reqs" placeholder="Requirements or conditions (security, approval, timing…)">${esc(x.reqs)}</textarea>`:`<button class="btn sm ghost" data-act="ldet" data-lid="${x.id}">＋ Details (what moves, how, through what…)</button>`}
         <input class="lf wide" data-lid="${x.id}" data-f="note" placeholder="Note about this connection (optional)" value="${esc(x.note)}"></div></div>`);
   }
@@ -318,8 +319,8 @@ function cfHTML(f,v,t){
   if(f.kind==='date')return `<input class="f cf" type="date" data-key="${esc(f.key)}" value="${val}">`;
   if(f.kind==='number')return `<input class="f cf" type="number" data-key="${esc(f.key)}" value="${val}">`;
   if(f.kind==='choice'){
-    const id='dl-'+t.id+'-'+f.key;
-    return `<input class="f cf" data-key="${esc(f.key)}" list="${esc(id)}" value="${val}" autocomplete="off"><datalist id="${esc(id)}">${f.options.split(',').map(s=>s.trim()).filter(Boolean).map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
+    const opts=f.options.split(',').map(s=>s.trim()).filter(Boolean);
+    return comboIn('f cf',`data-key="${esc(f.key)}"`,'opts',val,'','',`data-opts='${esc(JSON.stringify(opts))}'`);
   }
   return `<input class="f cf" data-key="${esc(f.key)}" value="${val}" autocomplete="off">`;
 }
@@ -337,10 +338,10 @@ function editHTML(e){
     <div class="sentence"><span class="subj" style="--c:${t.color}"><i class="dot"></i>${esc(label(e))}</span>
       <select class="f" id="f-rel" aria-label="How they connect">${relOptions(lastRelSel)}</select>
       <div class="rel"><input class="f" id="f-conn" placeholder="…what or who? Search, or type a new name" autocomplete="off"><div id="connlist" class="ac" hidden></div></div></div>`;
-  const details=`<div class="two"><div><label class="l" for="f-status">Status</label><input class="f" id="f-status" list="dl-status" value="${esc(e.status)}" autocomplete="off"></div>
+  const details=`<div class="two"><div><label class="l" for="f-status">Status</label>${comboIn('f','id="f-status"','status',e.status,'')}</div>
     <div><label class="l" for="f-conf">How sure are you?</label><select class="f" id="f-conf"><option value="">—</option><option value="verified" ${e.conf==='verified'?'selected':''}>Verified</option><option value="unsure" ${e.conf==='unsure'?'selected':''}>Not sure yet</option></select></div>
     <div><label class="l" for="f-imp">Importance</label><select class="f" id="f-imp">${IMPORTANCE.map((n,i)=>`<option value="${i}" ${e.importance===i?'selected':''}>${n}</option>`).join('')}</select></div>
-    <div><label class="l" for="f-class">Privacy label</label><input class="f" id="f-class" list="dl-class" value="${esc(e.classification)}" autocomplete="off"></div></div>
+    <div><label class="l" for="f-class">Privacy label</label>${comboIn('f','id="f-class"','privacy',e.classification,'')}</div></div>
     <label class="l" for="f-where">Where (place, folder, shelf, address)</label><input class="f" id="f-where" value="${esc(e.where)}" autocomplete="off">
     <label class="l" for="f-contact">Contact</label><textarea class="f sm" id="f-contact" placeholder="Email, phone, handle…">${esc(e.contact)}</textarea>
     <div class="two"><div><label class="l" for="f-source">Where did you learn this?</label><input class="f" id="f-source" value="${esc(e.source)}" autocomplete="off"></div>
@@ -362,7 +363,6 @@ function editHTML(e){
 function renderPanel(){
   const e=byId.get(focusId);if(!e){unfocus();return;}
   const body=$('#pbody'),st=body.scrollTop;
-  const dle=$('#dl-entries');if(dle)dle.innerHTML=entries.filter(x=>x.id!==e.id).map(x=>`<option value="${esc(x.name)}">`).join('');
   body.innerHTML=editing?editHTML(e):readHTML(e);
   body.scrollTop=st;
   if(editing){updateAutolinks(e);setupImgDrop();}

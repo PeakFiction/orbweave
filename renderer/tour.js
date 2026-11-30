@@ -11,7 +11,7 @@ let tourStash=null,tourStep=0,tourTimer=0,tourFirst=false,tourResolve=null,tourN
 async function enterPractice(){
   if(store.file)await flushNowAsync();
   clearTimeout(commitT);clearTimeout(persistT);
-  tourStash={types,relations,lenses,entries,hidden:new Set(hidden),relOff:new Set(relOff),onlyStarred,viewMinImp,viewTags:viewTags.slice(),activeLens,
+  tourStash={types,relations,lenses,choices,entries,hidden:new Set(hidden),relOff:new Set(relOff),onlyStarred,viewMinImp,viewTags:viewTags.slice(),activeLens,
     focusId,editing,hist:hist.slice(),hi,viewMode,lastType,lastRelSel,undoStack,redoStack,lastSnap,cam:{x:cam.x,y:cam.y,k:cam.k},ix:Object.assign({},ix)};
   tourStatus=$('#status').textContent;
   practice=true;
@@ -27,7 +27,7 @@ async function enterPractice(){
 function leavePractice(){
   const s=tourStash;practice=false;tourStash=null;
   clearTimeout(commitT);clearTimeout(persistT);
-  types=s.types;relations=s.relations;lenses=s.lenses;entries=s.entries;
+  types=s.types;relations=s.relations;lenses=s.lenses;choices=s.choices;entries=s.entries;
   hidden.clear();s.hidden.forEach(x=>hidden.add(x));relOff.clear();s.relOff.forEach(x=>relOff.add(x));
   onlyStarred=s.onlyStarred;viewMinImp=s.viewMinImp;viewTags=s.viewTags;activeLens=s.activeLens;
   hist=s.hist;hi=s.hi;lastType=s.lastType;lastRelSel=s.lastRelSel;undoStack=s.undoStack;redoStack=s.redoStack;lastSnap=s.lastSnap;
