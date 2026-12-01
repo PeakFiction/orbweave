@@ -1,7 +1,7 @@
 {
   "name": "orbweave",
   "productName": "Orbweave",
-  "version": "1.1.5",
+  "version": "1.2.0",
   "description": "Orbweave: a local, offline map for anything you want to connect. No AI, no network.",
   "author": "Orbweave contributors",
   "license": "MIT",
