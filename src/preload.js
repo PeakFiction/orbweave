@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('orbHost', {
   saveExport: (name, bytes, kind) => invoke('host:saveExport', { name, bytes, kind }),
   reveal: () => invoke('host:reveal'),
   forgetRecent: p => invoke('host:forgetRecent', { path: p }),
-  tutorialDone: () => invoke('host:tutorialDone'),
+  tutorialDone: mode => invoke('host:tutorialDone', { mode }),
   closeNow: () => invoke('host:closeNow'),
   pathForFile: f => { try { return webUtils.getPathForFile(f); } catch (_) { return ''; } },
   on: (name, cb) => { if (EVENTS.has(name)) ipcRenderer.on('host:' + name, (_e, v) => cb(v)); },

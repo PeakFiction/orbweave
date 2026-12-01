@@ -56,6 +56,7 @@ function renderHud(){
   const rows=relations.filter(r=>rc.get(r.id)).map(r=>`<button class="rchip ${relOff.has(r.id)?'off':''}" data-r="${esc(r.id)}" style="--c:${r.color}"><i></i>${esc(r.name)}<span class="n">${rc.get(r.id)}</span></button>`);
   if(rc.get('_mention'))rows.push(`<button class="rchip ${relOff.has('_mention')?'off':''}" data-r="_mention" style="--c:#afbeeb"><i></i>mentioned in text<span class="n">${rc.get('_mention')}</span></button>`);
   $('#h-rellist').innerHTML=rows.join('')||'<div class="muted" style="padding:4px 8px;font-size:12px">No connections yet.</div>';
+  eaApplyMode();
   updateWelcome();
 }
 $('#counts').addEventListener('click',ev=>{if(ev.target.closest('[data-hud="unfilter"]'))applyLens(BUILTIN_LENSES[0]);});
@@ -81,9 +82,10 @@ $('#h-rellist').addEventListener('click',ev=>{
 
 /* ---------------- focus / history / overlay ---------------- */
 let hist=[],hi=-1,pathMode=false;
+let connView=false,pairView=null,connSort='added',connQ='',freshLid=null,lastAddedLid=null;
 function focus(id,{push=true,edit=false,fly=true}={}){
   if(!byId.has(id))return;
-  focusId=id;focusLinkId=null;linkEnds=null;editing=edit;pathMode=false;
+  focusId=id;focusLinkId=null;linkEnds=null;editing=edit;pathMode=false;pairView=null;
   if(overlay&&!overlay.nodes.has(id))clearOverlay();
   if(push){hist=hist.slice(0,hi+1);if(hist[hist.length-1]!==id)hist.push(id);hi=hist.length-1;}
   $('#panel').classList.add('open');document.body.classList.add('panel');
@@ -91,14 +93,14 @@ function focus(id,{push=true,edit=false,fly=true}={}){
 }
 function focusLink(lid){
   const f=findLink(lid),b=f&&byId.get(f.link.to);if(!f||!b)return;
-  focusId=null;editing=false;pathMode=false;focusLinkId=lid;linkEnds=[f.owner.id,b.id];
+  focusId=null;editing=false;pathMode=false;pairView=null;focusLinkId=lid;linkEnds=[f.owner.id,b.id];
   if(overlay)clearOverlay();
   $('#panel').classList.add('open');document.body.classList.add('panel');
   recomputeVis();renderPanel();flyToSet(new Set(linkEnds));need=true;
 }
 function unfocus(){
-  focusId=null;focusLinkId=null;linkEnds=null;editing=false;pathMode=false;
-  $('#panel').classList.remove('open');document.body.classList.remove('panel');recomputeVis();need=true;
+  focusId=null;focusLinkId=null;linkEnds=null;editing=false;pathMode=false;connView=false;pairView=null;
+  $('#panel').classList.remove('open','wide');document.body.classList.remove('panel');recomputeVis();need=true;
 }
 function updateNav(){$('#b-back').disabled=hi<=0;$('#b-fwd').disabled=hi>=hist.length-1;}
 $('#b-back').onclick=()=>{if(hi>0){hi--;focus(hist[hi],{push:false});}};
@@ -106,7 +108,7 @@ $('#b-fwd').onclick=()=>{if(hi<hist.length-1){hi++;focus(hist[hi],{push:false});
 $('#b-fit').onclick=()=>{clearOverlay();fitAll();};
 
 function setOverlay(o){overlay=o;renderOvl();flyToSet(o.nodes);need=true;}
-function clearOverlay(){if(!overlay)return;overlay=null;renderOvl();need=true;}
+function clearOverlay(){if(!overlay)return;overlay=null;renderOvl();need=true;if(pairView&&!focusId&&!focusLinkId)unfocus();}
 function renderOvl(){
   const el=$('#ovl');if(!overlay){el.hidden=true;return;}
   el.hidden=false;
@@ -193,7 +195,8 @@ function deleteEntry(id){
 function addLink(fromId,toId,relId){
   const o=byId.get(fromId);if(!o||fromId===toId)return false;
   if(o.links.some(l=>l.to===toId&&l.rel===relId))return false;
-  o.links.push({id:uid('l'),to:toId,rel:relId,note:'',d:{}});touch(o);
+  eaBlocked=false;if(!eaGuard(o,byId.get(toId),relId))return false;
+  lastAddedLid=uid('l');o.links.push({id:lastAddedLid,to:toId,rel:relId,note:'',d:{},t:Date.now()});touch(o);
   derive();reheat(.5);commit();return true;
 }
 async function setNodeImage(e,file){
@@ -245,6 +248,7 @@ const comboIn=(cls,attrs,key,val,ph,wrap='',extra='')=>`<span class="combo ${wra
 function factsHTML(e){
   const rows=[],t=T(e);
   const add=(k,v)=>{if(v!==''&&v!=null)rows.push(`<div class="fk">${esc(k)}</div><div class="fv">${v}</div>`);};
+  for(const [k,v] of eaFactRows(e))add(k,v);
   add('Importance',e.importance?IMPORTANCE[e.importance]:'');
   add('Privacy',esc(e.classification));
   add('Where',esc(e.where));
@@ -266,6 +270,7 @@ function readHTML(e){
   if(e.conf==='verified')badges.push('<span class="badge ok">✓ Verified</span>');
   if(e.conf==='unsure')badges.push('<span class="badge warn">? Not sure yet</span>');
   if(e.classification)badges.push(`<span class="badge">${esc(e.classification)}</span>`);
+  badges.push(...eaBadges(e));
   const conns=groups.map(g=>`<h5 style="--c:${g.r.color}"><i></i>${esc(g.phrase)}</h5>`+g.items.map(({o,x})=>`<button class="cl" data-act="goto" data-id="${o.id}" style="--c:${nodeColor(o)}"><i class="dot"></i><span>${esc(label(o))}</span><span class="lab">${esc(linkDetail(x))}</span></button>`).join('')).join('');
   return `${u?`<div class="cover" style="background-image:url('${esc(u).replace(/'/g,'%27')}')"></div>`:''}
   <div class="ptop"><span class="pill" style="--c:${t.color}"><i></i>${esc(t.name)}</span>
@@ -282,7 +287,8 @@ function readHTML(e){
     <button class="btn sm" data-act="trace-path" title="Find the shortest chain between two entries">Path to…</button></div>
   ${pathMode?'<div class="relpick"><input class="f" id="f-path" placeholder="Find the path to… (type a name)" autocomplete="off"><div id="pathlist" class="ac" hidden></div></div>':''}
   ${factsHTML(e)}
-  ${conns?`<h4>Connections</h4>${conns}`:''}
+  ${eaPartsHTML(e)}
+  ${conns?`<h4>Connections <button class="btn sm ghost cvopen" data-cv="open" title="See and edit every connection of this entry as one list">Open as a list</button></h4>${conns}`:''}
   ${e.urls.length?`<h4>Links</h4>${e.urls.map(l=>isUrl(l.url)?`<div><a class="ext" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label||l.url)}</a></div>`:`<div>${esc(l.label?l.label+': ':'')}${esc(l.url)}</div>`).join('')}`:''}
   ${ments.length?`<h4>Mentions</h4><div class="chips">${ments.map(o=>chipHTML(o)).join('')}</div>`:''}
   ${by.length?`<h4>Mentioned in</h4><div class="chips">${by.map(o=>chipHTML(o)).join('')}</div>`:''}
@@ -312,15 +318,14 @@ function lfieldHTML(x,r,f){
 }
 function lrowsHTML(e){
   const rows=[];
-  for(const x of derived.edges){
-    if(x.kind!=='link'||(x.a!==e.id&&x.b!==e.id))continue;
+  for(const x of connEdges(e)){
     const out=x.a===e.id,other=byId.get(out?x.b:x.a),r=R(x.rel);
     const opts=relations.map(rr=>{const nm=out?rr.name:invName(rr);return `<option value="${esc(rr.id)}" ${rr.id===x.rel?'selected':''}>${esc(nm)}</option>`;}).join('');
     const flds=(r.fields||[]).map(f=>lfieldHTML(x,r,f)).join('');
     const setBtn=r.fields&&r.fields.length
       ?`<div class="lfld wide"><button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">⚙ Change the details for “${esc(r.name)}” connections</button></div>`
       :`<div class="lfld wide"><button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">＋ Add details (what moves, how, through what…) to “${esc(r.name)}” connections</button></div>`;
-    rows.push(`<div class="lrow"><div class="top"><select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>
+    rows.push(`<div class="lrow${x.id===freshLid?' fresh':''}" data-rowlid="${x.id}"><div class="top"><select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>${eaLinkMark(x)}
       <button class="cn" data-act="goto" data-id="${other.id}" style="--c:${nodeColor(other)}"><i class="dot"></i>${esc(label(other))}</button>
       <button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
       <div class="ldet">${flds}
@@ -346,7 +351,7 @@ function editHTML(e){
     <label class="l" for="f-alias">Other names <span class="muted" style="text-transform:none;letter-spacing:0">(comma separated)</span></label><input class="f" id="f-alias" value="${esc(e.aliases.join(', '))}" autocomplete="off">
     <label class="l" for="f-sum">One-line summary</label><input class="f" id="f-sum" maxlength="200" value="${esc(e.summary)}" placeholder="What it is, in one sentence" autocomplete="off">`;
   const desc=`<div class="rel" style="margin-top:6px"><textarea class="f" id="f-desc" rows="7" spellcheck="false" placeholder="Anything else. Mention other entries by name and they connect automatically.">${esc(e.desc)}</textarea><div id="ac" class="ac" hidden></div></div><div id="autolinks" style="margin-top:8px"></div>`;
-  const conn=`<div id="conns">${lrowsHTML(e)}</div>
+  const conn=`<button class="btn sm cvopen2" data-cv="open" title="See and edit every connection of this entry as one list">⤢ Open all connections as a list</button><div id="conns">${lrowsHTML(e)}</div>
     <label class="l">Add a connection: read it as a sentence</label>
     <div class="sentence"><span class="subj" style="--c:${t.color}"><i class="dot"></i>${esc(label(e))}</span>
       <select class="f" id="f-rel" aria-label="How they connect">${relOptions(lastRelSel)}</select>
@@ -370,7 +375,7 @@ function editHTML(e){
     <label class="chk"><input type="checkbox" id="f-pin" ${e.pinned?'checked':''}> Pin position on the map</label></div>`;
   return `<div class="ptop"><span class="pill" style="--c:${t.color}"><i></i>Editing</span><button class="btn primary" data-act="done">Done</button></div>
   ${sec('basics','Basics','',basics)}${sec('desc','Description','type @ to insert an entry',desc)}${sec('conn','Connections','',conn)}
-  ${sec('details','Details','status, contact, sources',details)}${sec('custom',esc(t.name)+' fields','',custom)}${sec('image','Picture','optional',image)}${sec('misc','Tags & options','',misc)}
+  ${sec('details','Details','status, contact, sources',details)}${eaCfg.on?sec('arch','Architecture','ArchiMate, TOGAF, owner',eaEditHTML(e)):''}${sec('custom',esc(t.name)+' fields','',custom)}${sec('image','Picture','optional',image)}${sec('misc','Tags & options','',misc)}
   <div class="pfoot"><button class="btn ghost" data-act="del">Delete entry</button></div>`;
 }
 function linkHTML(f){
@@ -386,18 +391,25 @@ function linkHTML(f){
     <button class="cn" data-act="goto" data-id="${b.id}" style="--c:${nodeColor(b)}"><i class="dot"></i>${esc(label(b))}</button></div>
   ${r.sym?'':`<div class="muted small" style="margin:2px 0 10px">Seen from the other side: ${esc(label(b))} ${esc(invName(r))} ${esc(label(a))}.</div>`}
   <label class="l">Type of connection</label><select class="lrel f" data-lid="${l.id}" title="Type of connection">${opts}</select>
+  ${eaLinkBlock(a,b,l,r)}
   <div class="ldet lkdet" style="margin-top:12px">${flds}
     <div class="lfld wide"><label class="lfl">Note</label><input class="lf" data-lid="${l.id}" data-f="note" placeholder="Anything else about this connection (optional)" value="${esc(l.note)}"></div>
     <div class="lfld wide">${setBtn}</div></div>
   <div class="pfoot"><button class="btn ghost" data-act="lunlink" data-lid="${l.id}">Remove this connection</button></div>`;
 }
 function renderPanel(){
+  const pn=$('#panel');
+  if(!(connView&&focusId&&!focusLinkId))$('#pbody').classList.remove('cvmode');
+  if(pairView&&!focusId&&!focusLinkId){pn.classList.add('wide');const b=$('#pbody'),s=b.scrollTop;b.innerHTML=pairHTML();b.scrollTop=s;return;}
+  pn.classList.toggle('wide',!!(connView&&focusId&&byId.has(focusId)&&!focusLinkId));
   if(focusLinkId){
     const f=findLink(focusLinkId);if(!f||!byId.has(f.link.to)){unfocus();return;}
     const body=$('#pbody'),st=body.scrollTop;body.innerHTML=linkHTML(f);body.scrollTop=st;return;
   }
   const e=byId.get(focusId);if(!e){unfocus();return;}
   const body=$('#pbody'),st=body.scrollTop;
+  if(connView){const rs=$('#cv-rows'),rst=rs&&body.classList.contains('cvmode')?rs.scrollTop:0;body.classList.add('cvmode');body.innerHTML=connHTML(e);body.scrollTop=0;const n=$('#cv-rows');if(n)n.scrollTop=rst;return;}
+  body.classList.remove('cvmode');
   body.innerHTML=editing?editHTML(e):readHTML(e);
   body.scrollTop=st;
   if(editing){updateAutolinks(e);setupImgDrop();}
@@ -426,7 +438,7 @@ panelEl.addEventListener('input',ev=>{
   const e=byId.get(focusId),t=ev.target;
   if(focusLinkId){
     const f=findLink(t.dataset&&t.dataset.lid||focusLinkId);if(!f)return;
-    if(t.classList.contains('lrel')){f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();return;}
+    if(t.classList.contains('lrel')){if(!eaRelChangeOK(f,t.value)){renderPanel();return;}f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();return;}
     if(t.classList.contains('lf')){
       if(t.dataset.fk){if(!f.link.d)f.link.d={};if(t.value)f.link.d[t.dataset.fk]=t.value;else delete f.link.d[t.dataset.fk];}else f.link[t.dataset.f]=t.value;
       touch(f.owner);changedSoon(f.owner);
@@ -459,7 +471,7 @@ panelEl.addEventListener('input',ev=>{
   else if(t.classList.contains('cf'))e.custom[t.dataset.key]=t.value;
   else if(t.classList.contains('u-label')){e.urls[+t.dataset.i].label=t.value;}
   else if(t.classList.contains('u-url')){e.urls[+t.dataset.i].url=t.value;}
-  else if(t.classList.contains('lrel')){const f=findLink(t.dataset.lid);if(f){f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();}return;}
+  else if(t.classList.contains('lrel')){const f=findLink(t.dataset.lid);if(f){if(!eaRelChangeOK(f,t.value)){renderPanel();return;}f.link.rel=t.value;touch(f.owner);derive();renderPanel();commit();}return;}
   else if(t.classList.contains('lf')){const f=findLink(t.dataset.lid);if(f){if(t.dataset.fk){if(!f.link.d)f.link.d={};if(t.value)f.link.d[t.dataset.fk]=t.value;else delete f.link.d[t.dataset.fk];}else f.link[t.dataset.f]=t.value;touch(f.owner);}}
   else return;
   touch(e);changedSoon(e);
@@ -501,7 +513,7 @@ function makeConn(e,otherId){
   const [rid,dir]=($('#f-rel')&&$('#f-rel').value!=='__new|'?$('#f-rel').value:lastRelSel).split('|');
   if(!relById.has(rid)){toast('Pick how they connect first.',{warn:true});return;}
   const ok=dir==='r'?addLink(otherId,e.id,rid):addLink(e.id,otherId,rid);
-  if(ok){renderPanel();const f=$('#f-conn');if(f)f.focus();}else toast('Those two are already connected that way.');
+  if(ok){freshLid=lastAddedLid;renderPanel();const f=$('#f-conn');if(f)f.focus({preventScroll:true});connScrollEnd();}else if(!eaBlocked)toast('Those two are already connected that way.');
 }
 function createRow(q,act){
   return `<div class="mk"><span>Create <b>${esc(q)}</b> as</span>${types.map(k=>`<button class="tdot" data-act="${act}" data-type="${esc(k.id)}" data-name="${esc(q)}" style="--c:${k.color}"><i></i>${esc(k.name)}</button>`).join('')}<button class="tdot plus" data-act="${act}" data-type="__new" data-name="${esc(q)}">＋ New category</button></div>`;

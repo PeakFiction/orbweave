@@ -25,6 +25,7 @@ function ago(ts){
 
 /* ---------------- state ---------------- */
 let types=[],relations=[],lenses=[],entries=[];
+let eaCfg=EA.normCfg();   // enterprise-architecture settings saved in the file (see ea.js)
 let byId=new Map(),typeById=new Map(),relById=new Map();
 let focusId=null,hoverId=null,editing=false,searchHL=null,overlay=null,viewMode='map';
 let focusLinkId=null,linkEnds=null,hoverEdge=null; /* a clicked line (connection) on the map */
@@ -74,14 +75,16 @@ function nextColor(list){
 
 /* ---------------- normalisers ---------------- */
 const normField=f=>({key:String(f.key||uid('f')),label:String(f.label||'Field'),kind:FIELD_KINDS.some(k=>k[0]===f.kind)?f.kind:'text',options:String(f.options||'')});
+const eaT=x=>{const el=EA.elKey(x&&x.el);return el?{el}:undefined;};
+const eaR=x=>{const rel=EA.relKey(x&&x.rel);return rel?{rel,rev:!!x.rev}:undefined;};
 const normType=t=>({id:String(t.id||uid('t')),name:String(t.name||'Category'),color:/^#[0-9a-f]{6}$/i.test(t.color||'')?t.color:PALETTE[0],
-  shape:SHAPES.includes(t.shape)?t.shape:'circle',glyph:String(t.glyph||'').slice(0,2),fields:Array.isArray(t.fields)?t.fields.map(normField):[]});
+  shape:SHAPES.includes(t.shape)?t.shape:'circle',glyph:String(t.glyph||'').slice(0,2),fields:Array.isArray(t.fields)?t.fields.map(normField):[],ea:eaT(t.ea)});
 const normLens=l=>({id:String(l.id||uid('v')),name:String(l.name||'View').slice(0,60),hiddenTypes:arr(l.hiddenTypes),hiddenRels:arr(l.hiddenRels),
   mentions:l.mentions!==false,starred:!!l.starred,minImp:Math.max(0,Math.min(3,Math.round(+l.minImp||0))),tags:arr(l.tags).map(x=>x.toLowerCase())});
 function normRel(r){
   const sym=!!r.sym,name=String(r.name||'is related to');
   return {id:String(r.id||uid('r')),name,inverse:sym?name:String(r.inverse||''),color:/^#[0-9a-f]{6}$/i.test(r.color||'')?r.color:'#a8b3cf',flow:!!r.flow,sym,
-    fields:Array.isArray(r.fields)?r.fields.map(normField):(r.flow?defaultLinkFields():[])};
+    fields:Array.isArray(r.fields)?r.fields.map(normField):(r.flow?defaultLinkFields():[]),ea:eaR(r.ea)};
 }
 /* the details a connection can record; every connection type owns its own list (Settings > Connections) */
 const DEFAULT_LINK_OPTIONS={
@@ -129,9 +132,10 @@ function mk(o){
     urls:Array.isArray(o.urls)?o.urls.filter(u=>u&&u.url).map(u=>({label:String(u.label||''),url:String(u.url)})):[],
     tags:arr(o.tags),custom:o.custom&&typeof o.custom==='object'?Object.assign({},o.custom):{},
     links:Array.isArray(o.links)?o.links.filter(l=>l&&l.to).map(l=>({id:String(l.id||uid('l')),to:String(l.to),rel:String(l.rel||'related'),
-      note:String(l.note??l.label??''),d:normLinkD(l)})):[],
+      note:String(l.note??l.label??''),d:normLinkD(l),xid:l.xid?String(l.xid):undefined,...(Number(l.t)>0?{t:Math.round(Number(l.t))}:{})})):[],
     image:o.image&&o.image.file?{file:String(o.image.file)}:null,
     noauto:!!o.noauto,pinned:!!o.pinned,starred:!!o.starred,
+    owner:String(o.owner??''),eaEl:EA.elKey(o.eaEl),plateau:EA.PLATEAUS.some(p=>p[0]===o.plateau)?o.plateau:'',adm:EA.ADM_PHASES.some(p=>p[0]===o.adm)?o.adm:'',xid:o.xid?String(o.xid):undefined,
     x:Number.isFinite(x)?x:undefined,y:Number.isFinite(y)?y:undefined,vx:0,vy:0,r:9,deg:0,vis:true,visDeg:0,
     created:+o.created||Date.now(),updated:+o.updated||Date.now(),mentionIds:new Set()
   };
@@ -176,6 +180,7 @@ function loadData(d){
   const raw=Array.isArray(d.entries)?d.entries:[];
   entries=raw.map(mk);
   choices=normChoices(d.choices);
+  eaCfg=EA.normCfg(d.ea);
   /* files from before per-connection details: give a connection type the standard details if it moved things or already holds some */
   const had=new Set(rawRels.filter(r=>Array.isArray(r.fields)).map(r=>String(r.id)));
   const usedBy=new Set();for(const e of entries)for(const l of e.links)if(Object.keys(l.d).length)usedBy.add(l.rel);
@@ -185,8 +190,9 @@ function loadData(d){
 const ser=e=>({id:e.id,type:e.type,name:e.name,full:e.full,aliases:e.aliases,summary:e.summary,desc:e.desc,status:e.status,conf:e.conf,
   importance:e.importance,classification:e.classification,source:e.source,reviewed:e.reviewed,where:e.where,contact:e.contact,urls:e.urls,
   tags:e.tags,custom:e.custom,links:e.links,image:e.image,noauto:e.noauto,pinned:e.pinned,starred:e.starred,
-  x:Math.round(e.x)||0,y:Math.round(e.y)||0,created:e.created,updated:e.updated});
-function serialize(){return {app:'orbweave',v:1,savedAt:new Date().toISOString(),types,relations,lenses,choices,entries:entries.map(ser)};}
+  owner:e.owner||undefined,eaEl:e.eaEl||undefined,plateau:e.plateau||undefined,adm:e.adm||undefined,xid:e.xid,
+  x:Math.round(eaSavedPos(e,'x'))||0,y:Math.round(eaSavedPos(e,'y'))||0,created:e.created,updated:e.updated});
+function serialize(){return {app:'orbweave',v:1,savedAt:new Date().toISOString(),types,relations,lenses,choices,ea:eaCfg,entries:entries.map(ser)};}
 
 
 /* ---------------- adding categories and connection types ---------------- */
@@ -252,7 +258,7 @@ function derive(){
   const add=x=>{edges.push(x);ed.get(x.a).push(x);ed.get(x.b).push(x);adj.get(x.a).add(x.b);adj.get(x.b).add(x.a);};
   for(const e of entries)for(const l of e.links){
     const r=R(l.rel);
-    add({id:l.id,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,d:l.d,lab:linkLabel(l,r),vis:true});
+    add({id:l.id,t:l.t||0,a:e.id,b:l.to,kind:'link',rel:r.id,color:r.color,flow:r.flow,sym:r.sym,note:l.note,d:l.d,lab:linkLabel(l,r),vis:true});
     manual.add(pairKey(e.id,l.to));
   }
   const seen=new Set();
@@ -435,7 +441,8 @@ async function flushNowAsync(){
 function undo(){if(draft)return;clearTimeout(commitT);flushSnap();if(!undoStack.length)return;redoStack.push(lastSnap);lastSnap=undoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
 function redo(){if(draft)return;clearTimeout(commitT);if(!redoStack.length)return;undoStack.push(lastSnap);lastSnap=redoStack.pop();loadData(JSON.parse(lastSnap));derive();afterRestore();persist();}
 
-const emptyModel=()=>({app:'orbweave',v:1,types:[],relations:[],lenses:[],entries:[]});
+/* a new file: Classic starts empty (as Orbweave always did); Enterprise starts with ArchiMate-mapped categories and connection types */
+const emptyModel=(mode)=>mode==='enterprise'&&typeof eaNewModel==='function'?eaNewModel():{app:'orbweave',v:1,types:[],relations:[],lenses:[],entries:[]};
 const imageNames=model=>{const s=new Set();for(const e of model.entries)if(e.image&&e.image.file&&imgs.has(e.image.file))s.add(e.image.file);return s;};
 async function buildPayload(){
   const model=(draft&&draft.dirty)?Object.assign(JSON.parse(draft.snap),{savedAt:new Date().toISOString()}):serialize(),ref=imageNames(model),newImages=[];
@@ -500,17 +507,17 @@ const csvCell=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'
 const toCSV=rows=>'﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 async function downloadBlob(blob,name){
   if(!store.host)return;
-  const r=await store.host.saveExport(name,new Uint8Array(await blob.arrayBuffer()),/\.csv$/.test(name)?'CSV':'PNG image');
+  const r=await store.host.saveExport(name,new Uint8Array(await blob.arrayBuffer()),/\.csv$/.test(name)?'CSV':/\.xml$/.test(name)?'ArchiMate exchange file':'PNG image');
   if(r.ok)toast('Saved '+r.file);else if(!r.canceled)toast((r.error&&r.error.message)||'Could not save.',{warn:true});
 }
 const stamp=()=>new Date().toISOString().slice(0,10);
 function exportEntriesCSV(){
-  const rows=[['Name','Full name','Category','Also called','Summary','Description','Status','Confidence','Importance','Privacy','Where','Contact','Source','Last reviewed','Tags','Links','Connections']];
-  for(const e of entries)rows.push([e.name,e.full,T(e).name,e.aliases.join('; '),e.summary,e.desc,e.status,e.conf,IMPORTANCE[e.importance],e.classification,e.where,e.contact,e.source,e.reviewed,e.tags.join('; '),e.urls.map(u=>u.url).join('; '),derived.adj.get(e.id).size]);
+  const rows=[['Name','Full name','Category','Also called','Summary','Description','Status','Confidence','Importance','Privacy','Where','Contact','Source','Last reviewed','Tags','Links','Connections',...(eaCfg.on?EA_ENTRY_COLS:[])]];
+  for(const e of entries)rows.push([e.name,e.full,T(e).name,e.aliases.join('; '),e.summary,e.desc,e.status,e.conf,IMPORTANCE[e.importance],e.classification,e.where,e.contact,e.source,e.reviewed,e.tags.join('; '),e.urls.map(u=>u.url).join('; '),derived.adj.get(e.id).size,...(eaCfg.on?eaEntryCols(e):[])]);
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-entries-'+stamp()+'.csv');
 }
 function exportLinksCSV(){
-  const cols=linkColumns(),rows=[['From','Connection','To',...cols,'Note']];
-  for(const e of entries)for(const l of e.links){const r=R(l.rel);rows.push([e.name,r.name,byId.get(l.to).name,...cols.map(c=>linkCell(l,r,c)),l.note]);}
+  const cols=linkColumns(),rows=[['From','Connection','To',...cols,'Note',...(eaCfg.on?EA_LINK_COLS:[])]];
+  for(const e of entries)for(const l of e.links){const r=R(l.rel);rows.push([e.name,r.name,byId.get(l.to).name,...cols.map(c=>linkCell(l,r,c)),l.note,...(eaCfg.on?eaLinkCols(e,l):[])]);}
   downloadBlob(new Blob([toCSV(rows)],{type:'text/csv'}),'orbweave-connections-'+stamp()+'.csv');
 }

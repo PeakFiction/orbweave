@@ -9,7 +9,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/codec.test.js && node test/session.test.js",
+    "test": "node test/codec.test.js && node test/session.test.js && node test/ea.test.js && node test/converter.test.js && node test/ui.test.js && node test/modes.test.js",
     "dist:win": "electron-builder --win portable --x64",
     "dist:mac": "electron-builder --mac dmg",
     "dist:mac:universal": "electron-builder --mac dmg --universal"
@@ -25,7 +25,8 @@
     "files": [
       "src/**/*",
       "renderer/**/*",
-      "package.json"
+      "package.json",
+      "NOTICE.txt"
     ],
     "asar": true,
     "compression": "normal",
@@ -72,5 +73,8 @@
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "jsdom": "^31.0.1"
   }
 }
