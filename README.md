@@ -59,7 +59,7 @@ src/        Electron main process, save-file format (orbfile.js), file session (
 renderer/   the interface (plain HTML, CSS and JavaScript; no framework, no build step)
 build/      app icons
 test/       tests: file format, file session, Enterprise logic, workbook converter, interface, modes, docs
-tools/      sheet_to_orbweave.py (workbook to .orbweave converter), build-docs.js, gen-ea-table.js
+tools/      build-docs.js (generates docs/documentation.html)
 docs/       documentation.html (generated), index.html
 ```
 

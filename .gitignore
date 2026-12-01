@@ -6,6 +6,7 @@ dist/
 Thumbs.db
 
 # private: never publish
-tools/
+tools/*
+!tools/build-docs.js
 *.atlas
 *.orbweave
