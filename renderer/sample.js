@@ -1,10 +1,16 @@
 'use strict';
 /* =====================================================================
-   ORBWEAVE sample map: a small, made-up study group and project.
-   Used by the tutorial's practice map and by "Add the sample map".
-   Everything in it is fictional and tagged "sample" so it can be removed.
+   Sample maps. Both are small, made up, and tagged "sample" so they can be removed.
+   They serve the tutorials' practice models and "Add a sample map".
+   - classicSampleModel(): a study group and its project (plain Orbweave).
+   - enterpriseSampleModel(): a retailer's application landscape, mapped to ArchiMate.
+     One connection in it is deliberately one ArchiMate does not allow, so the model check has something to show.
+   sampleModel(mode) picks one; without an argument it follows the open file's mode.
    ===================================================================== */
-function sampleModel(){
+const curMode=()=>eaCfg&&eaCfg.on?'enterprise':'classic';
+function sampleModel(mode=curMode()){return mode==='enterprise'?enterpriseSampleModel():classicSampleModel();}
+
+function classicSampleModel(){
   const F=(label,kind='text',options='')=>({label,kind,options});
   const mkType=(id,name,shape,color,fields)=>({id:'sx-'+id,name,shape,color,fields:fields.map((f,i)=>Object.assign({key:'sxf'+i},f))});
   const types=[
@@ -47,6 +53,57 @@ function sampleModel(){
   ];
   const lenses=[{id:'sx-v-work',name:'Just the work',hiddenTypes:['sx-person','sx-course','sx-term','sx-tool','sx-idea'],hiddenRels:[],mentions:false}];
   return {app:'orbweave',v:1,types,relations,lenses,entries};
+}
+
+
+function enterpriseSampleModel(){
+  const mkType=(id,name,shape,color,el)=>({id:'sx-'+id,name,shape,color,fields:[],ea:{el}});
+  const types=[
+    mkType('cap','Capability','circle','#6ea8ff','Capability'),
+    mkType('proc','Business Process','diamond','#ff7eb6','BusinessProcess'),
+    mkType('group','Group','square','#b79cff','Grouping'),
+    mkType('app','Application','hexagon','#5eeb9b','ApplicationComponent'),
+    mkType('data','Data Object','diamond','#ffd166','DataObject'),
+    mkType('plat','Platform','square','#ff8a5c','Node')
+  ];
+  const relations=[
+    {id:'sx-part',name:'is part of',inverse:'contains',color:'#a8b3cf',ea:{rel:'Aggregation',rev:true}},
+    {id:'sx-sends',name:'sends data to',inverse:'receives data from',color:'#4cc9f0',flow:true,ea:{rel:'Flow',rev:false}},
+    {id:'sx-triggers',name:'triggers',inverse:'is triggered by',color:'#ff6b6b',ea:{rel:'Triggering',rev:false}},
+    {id:'sx-realizes',name:'realizes',inverse:'is realized by',color:'#9ad06b',ea:{rel:'Realization',rev:false}},
+    {id:'sx-serves',name:'serves',inverse:'is served by',color:'#b79cff',ea:{rel:'Serving',rev:false}},
+    {id:'sx-accesses',name:'accesses',inverse:'is accessed by',color:'#ffd166',ea:{rel:'Access',rev:false}}
+  ];
+  let n=0;
+  const E=(id,type,name,summary,links=[],x={})=>Object.assign({id:'sx-e-'+id,type:'sx-'+type,name,summary,desc:'',tags:['sample'],
+    links:links.map(([to,rel,o])=>Object.assign({id:'sx-l-'+(++n),to:'sx-e-'+to,rel:'sx-'+rel},o||{}))},x);
+  const D=(data,method,freq)=>({d:{data,method,freq}});
+  const entries=[
+    E('sales','group','Sales Systems','Everything a customer touches.',[],{owner:'Digital Team'}),
+    E('store','group','Storefront','The shop front end.',[['sales','part']]),
+    E('web','app','Web Shop','The public website.',[['store','part'],['cart','sends',D('Cart items','REST API','Per click')],['cust','realizes']],{owner:'Digital Team',status:'Active'}),
+    E('cart','app','Cart Service','Holds what a customer is buying.',[['store','part'],['gateway','sends',D('Payment request','REST API','Per order')],['wms','sends',D('New order','Message queue','Per order')],['order','accesses']],{owner:'Digital Team',status:'Active'}),
+    E('search','app','Product Search','Finds products.',[['store','part'],['web','sends',D('Search results','REST API','Per search')]],{owner:'Digital Team',status:'Active'}),
+    E('pay','group','Payments','Taking the money.',[['sales','part']]),
+    E('gateway','app','Payment Gateway','Talks to the card networks.',[['pay','part'],['fraud','sends',D('Card details','REST API','Per order')],['ledger','sends',D('Payment','Batch file','Daily')]],{owner:'Finance IT',status:'Active'}),
+    E('fraud','app','Fraud Check','Scores each payment.',[['pay','part']],{owner:'Finance IT',status:'Active'}),
+    E('log','group','Logistics Systems','Getting it to the customer.',[],{owner:'Operations'}),
+    E('wh','group','Warehouse','Stock and picking.',[['log','part']]),
+    E('wms','app','Warehouse Manager','Plans picking and packing.',[['wh','part'],['ship','sends',D('Shipment request','File transfer','Hourly')],['stock','sends',D('Stock change','Message queue','Per pick')],['fulfil','realizes']],{owner:'Operations',status:'Active',plateau:'transition'}),
+    E('stock','app','Stock Sync','Keeps the shop and warehouse stock equal.',[['wh','part'],['web','sends',D('Availability','REST API','Every 5 minutes')]],{owner:'Operations',status:'Active'}),
+    E('ship','app','Shipping Connector','Books couriers.',[['log','part']],{owner:'Operations',status:'Retiring',plateau:'baseline'}),
+    E('fin','group','Finance Systems','Invoices and accounts.',[],{owner:'Finance IT'}),
+    E('inv','app','Invoicing','Creates invoices.',[['fin','part'],['ledger','sends',D('Invoice postings','Batch file','Daily')],['invoice','accesses']],{owner:'Finance IT',status:'Active'}),
+    E('ledger','app','General Ledger','The books.',[['fin','part']],{owner:'Finance IT',status:'Active'}),
+    E('cust','cap','Customer Experience','Making buying easy.'),
+    E('fulfil','cap','Order Fulfilment','Getting orders out the door.'),
+    E('place','proc','Place order','What a customer does.',[['ship-order','triggers']]),
+    E('ship-order','proc','Ship order','What the warehouse does.'),
+    E('order','data','Order','One customer order.'),
+    E('invoice','data','Invoice','What the customer owes.',[['inv','sends',D('Invoice','File transfer','Per order')]]),
+    E('cloud','plat','Cloud Platform','Hosts the shop.',[['web','serves'],['cart','serves']],{owner:'Platform Team'})
+  ];
+  return {app:'orbweave',v:1,types,relations,lenses:[],entries,ea:{on:true,diagram:true}};
 }
 
 function loadSample(){

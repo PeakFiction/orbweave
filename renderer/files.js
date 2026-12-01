@@ -62,9 +62,10 @@ async function showStart(message=''){
   const st=await store.host.status();store.info=st;
   const w=$('#start');w.hidden=false;
   w.innerHTML=`<div class="sbox glass"><div class="logo"><b>ORBWEAVE</b><span>your map</span></div>
-    <p class="tag2">Map anything you want to understand: people, ideas, projects, courses, tools, and how they connect. Everything stays in one file on this computer. No account, no network, no AI.</p>
+    <p class="tag2">Map anything you want to understand: people, ideas, projects, courses, tools, and how they connect. Or switch on <b>Enterprise</b> mode to draw your application architecture as a diagram you can read, in ArchiMate and TOGAF terms. Everything stays in one file on this computer. No account, no network, no AI.</p>
     ${message?`<div class="smsg">${esc(message)}</div>`:''}
-    <div class="sbtns"><button class="btn primary" data-s="new">Create a new map…</button><button class="btn" data-s="open">Open a map…</button><button class="btn ghost" data-s="tour">Take the tutorial</button></div>
+    <div class="sbtns"><button class="btn primary" data-s="new">Create a new map…</button><button class="btn" data-s="open">Open a map…</button></div>
+    <div class="sbtns" style="margin-top:8px"><button class="btn ghost sm" data-s="tour-classic">Classic tutorial</button><button class="btn ghost sm" data-s="tour-enterprise">Enterprise tutorial</button><button class="btn ghost sm" data-s="docs">Documentation</button></div>
     ${st.recent.length?`<h4>Recent</h4><div class="recent">${st.recent.map(r=>`<div class="rrow" data-p="${esc(r.path)}"><span class="rn">${r.encrypted?'🔒 ':''}${esc(baseName(r.path))}</span><span class="rp">${esc(r.path)}</span><span class="rd">${esc(fmtDate(r.mtime))}</span><button class="x" data-forget="${esc(r.path)}" title="Remove from this list">✕</button></div>`).join('')}</div>`:''}
     <p class="hint2">You can also drag an .orbweave file onto this window.</p></div>`;
 }
@@ -72,7 +73,7 @@ $('#start').addEventListener('click',async ev=>{
   const f=ev.target.closest('[data-forget]');
   if(f){ev.stopPropagation();await store.host.forgetRecent(f.dataset.forget);showStart();return;}
   const b=ev.target.closest('[data-s]');
-  if(b){if(b.dataset.s==='tour')startTutorial({fromStart:true});else b.dataset.s==='new'?newFlow():openFlow();return;}
+  if(b){const k=b.dataset.s;if(k==='tour-classic')startTutorial({mode:'classic'});else if(k==='tour-enterprise')startTutorial({mode:'enterprise'});else if(k==='docs')openDocs();else k==='new'?newFlow():openFlow();return;}
   const r=ev.target.closest('.rrow');if(r)openFlow(r.dataset.p);
 });
 
@@ -92,6 +93,7 @@ function enterFile(r){
   document.body.classList.remove('nofile');$('#start').hidden=true;
   setStatus('Opened '+store.name+'.orbweave');
   need=true;
+  maybeFirstTutorial();
 }
 async function leaveCurrent(){if(store.file){await flushNowAsync();if(store.conflict&&!confirm('Your latest edits are not saved because the file changed elsewhere. Open another file anyway and lose them?'))return false;}return true;}
 async function openFlow(path,{auto=false}={}){
@@ -113,7 +115,9 @@ async function openFlow(path,{auto=false}={}){
 }
 async function newFlow(){
   if(!await leaveCurrent())return;
-  const r=await store.host.newFile(emptyModel());
+  const mode=await askMode();   // Classic or Enterprise; null = cancelled
+  if(!mode)return;
+  const r=await store.host.newFile(emptyModel(mode));
   if(r.canceled)return;
   if(r.error){const m=r.error.message||'Could not create the file.';if(!store.file)showStart(m);else toast(m,{warn:true});return;}
   enterFile(r);
@@ -122,7 +126,7 @@ async function newFlow(){
 /* ---------------- native menu, drag and drop, closing ---------------- */
 function menuAction(a){
   if(practice&&a!=='help'){toast('Finish or skip the tutorial first. Nothing in it is saved.',{warn:true});return;}
-  if(!store.file&&!['new','open','help','tutorial'].includes(a))return;
+  if(!store.file&&!['new','open','help','tutorial-classic','tutorial-enterprise'].includes(a))return;
   switch(a){
     case 'new':newFlow();break;
     case 'open':openFlow();break;
@@ -130,7 +134,8 @@ function menuAction(a){
     case 'saveas':saveAsCopy();break;
     case 'password':passwordFlow();break;
     case 'help':openHelp();break;
-    case 'tutorial':startTutorial();break;
+    case 'tutorial-classic':startTutorial({mode:'classic'});break;
+    case 'tutorial-enterprise':startTutorial({mode:'enterprise'});break;
     case 'settings':openSettings(SET.tab);break;
   }
 }

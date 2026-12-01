@@ -14,9 +14,10 @@ const testQueue = [];
 
 /* ---------------- app settings: recent files and whether the first-run tutorial was seen ---------------- */
 const settingsFile = () => path.join(app.getPath('userData'), 'orbweave-settings.json');
-let settings = { recent: [], last: null, tutorialDone: false };
+const { normalizeSettings, markTutorialDone } = require('./settings');
+let settings = normalizeSettings(null);
 function loadSettings() {
-  try { const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); settings = { recent: Array.isArray(s.recent) ? s.recent.filter(x => typeof x === 'string').slice(0, 12) : [], last: typeof s.last === 'string' ? s.last : null, tutorialDone: s.tutorialDone === true }; }
+  try { settings = normalizeSettings(JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); }
   catch (_) { /* first run */ }
 }
 function saveSettings() { try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(settings)); } catch (_) {} }
@@ -95,7 +96,7 @@ function buildMenu() {
     { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn', accelerator: 'CmdOrCtrl+=' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools' }])] },
     { label: 'Window', submenu: [{ role: 'minimize' }, ...(mac ? [{ role: 'zoom' }] : [])] },
-    { label: 'Help', submenu: [{ label: 'How Orbweave works', click: act('help') }, { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: act('settings') }, { label: 'About Orbweave', click: () => dialog.showMessageBox(win, { type: 'info', title: 'About Orbweave', message: 'Orbweave ' + app.getVersion(), detail: 'A local map for anything you want to connect. No network access, no AI. Your data stays in the .orbweave file you chose.' }) }] },
+    { label: 'Help', submenu: [{ label: 'Documentation', click: act('help') }, { label: 'Classic tutorial', click: act('tutorial-classic') }, { label: 'Enterprise tutorial', click: act('tutorial-enterprise') }, { type: 'separator' }, { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: act('settings') }, { label: 'About Orbweave', click: () => dialog.showMessageBox(win, { type: 'info', title: 'About Orbweave', message: 'Orbweave ' + app.getVersion(), detail: 'A local map for anything you want to connect, with an Enterprise mode for ArchiMate application architecture. No network access, no AI. Your data stays in the .orbweave file you chose.' }) }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
 }
@@ -105,7 +106,7 @@ const fail = (e, fallback = 'Something went wrong.') => ({ error: { code: e && e
 
 ipcMain.handle('host:status', () => {
   const recent = settings.recent.map(f => ({ path: f, ...Session.inspect(f) })).filter(r => r.exists);
-  return { file: sess.file, name: sess.name, encrypted: !!sess.protection, recent, last: settings.last && Session.inspect(settings.last).exists ? settings.last : null, platform: process.platform, version: app.getVersion(), pendingOpen: takePendingOpen(), tutorialDone: settings.tutorialDone };
+  return { file: sess.file, name: sess.name, encrypted: !!sess.protection, recent, last: settings.last && Session.inspect(settings.last).exists ? settings.last : null, platform: process.platform, version: app.getVersion(), pendingOpen: takePendingOpen(), tutorialDone: settings.tutorialDone, tutorials: settings.tutorials };
 });
 
 ipcMain.handle('host:new', async (_e, { model }) => {
@@ -147,7 +148,10 @@ ipcMain.handle('host:meta', () => sess.meta());
 ipcMain.handle('host:setPassword', (_e, { password }) => { try { sess.setPassword(password || null); return { ok: true, encrypted: !!sess.protection }; } catch (e) { return fail(e); } });
 ipcMain.handle('host:reveal', () => { if (sess.file) shell.showItemInFolder(sess.file); return { ok: true }; });
 ipcMain.handle('host:forgetRecent', (_e, { path: p }) => { settings.recent = settings.recent.filter(f => f !== p); if (settings.last === p) settings.last = null; saveSettings(); buildMenu(); return { ok: true }; });
-ipcMain.handle('host:tutorialDone', () => { settings.tutorialDone = true; saveSettings(); return { ok: true }; });
+ipcMain.handle('host:tutorialDone', (_e, a) => {
+  markTutorialDone(settings, a && a.mode);
+  saveSettings(); return { ok: true, tutorials: settings.tutorials };
+});
 ipcMain.handle('host:closeNow', () => { closing = true; if (win && !win.isDestroyed()) win.close(); return { ok: true }; });
 
 ipcMain.handle('host:saveExport', async (_e, { name, bytes, kind }) => {

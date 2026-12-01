@@ -2,6 +2,22 @@
 
 A private, offline map for anything you want to understand and connect: people, ideas, projects, courses, tools, terms, tasks. Students, workers, researchers, writers: if it has parts and the parts relate, Orbweave can map it.
 
+## Two modes
+
+When you create a new file, Orbweave asks which mode to start in and shows a live preview of each. The choice is stored in the file, so it always reopens the way you made it. You can switch a file later in Settings > Enterprise; nothing you made is lost.
+
+- **Classic**: the free-floating map described below. A new file starts empty.
+- **Enterprise**: your application architecture as a diagram you can read, in ArchiMate 3.2 and TOGAF terms. Boxes sit inside boxes ("is part of") instead of a tangle of lines. A new file starts with seven ArchiMate-mapped categories and seven connection types. Connections are checked against the ArchiMate relationship table (flagged, or refused in strict mode). Adds a Layers view, Model check and Matrix tabs in the Index, TOGAF plateau and ADM phase fields, an all-connections list, and ArchiMate Model Exchange File (XML) import and export. The diagram itself is not part of the exchange file, and nothing is encrypted in it.
+
+Files made by earlier versions of Orbweave open in Classic.
+
+## Tutorials and documentation
+
+- **Two short tutorials**, one per mode (seven steps each, on a practice model that is never saved). Each pops up the first time you open a file of that kind. Replay either from the start screen, the Help menu, or Settings > Tutorial & help.
+- **Built-in documentation**: searchable, in the app (the `?` button, Help > Documentation), covering both modes, every setting, files, shortcuts and troubleshooting. A standalone copy is [`docs/documentation.html`](docs/documentation.html), generated from the same text with `node tools/build-docs.js`.
+
+## Classic mode
+
 - **Starts empty.** No built-in categories. You create the kinds of things you need.
 - **Connect in plain words.** Define your own connection types ("teaches / is taught by", "depends on / is needed by", "works with") and read them as sentences. No arrows or symbols to type.
 - **Automatic links.** Write another entry's name in a description and the two connect on their own.
@@ -11,7 +27,6 @@ A private, offline map for anything you want to understand and connect: people, 
 - **Click a line.** Click any connection on the map to open its details, the same way you open an entry: both ends, the type, every detail, and a note, all editable on the spot.
 - **Searchable dropdowns.** Choice fields open a searchable list with keyboard support. Add a new choice straight from the dropdown, or edit, reorder and delete choices in Settings. Status and privacy choices are under Settings > Categories. Everything is saved inside the map file.
 - **Settings you can take back.** Changes in Settings are not saved until you press Save changes. Revert changes puts everything back as it was when you opened Settings, and closing with unsaved changes asks first. Everything else (entries, connections, moving things around) still saves by itself.
-- **One-time tutorial.** A short guided tour on a practice map the first time the app opens. Replay it any time from Settings, in a new file or one full of entries. It never touches your data.
 - **Local only.** One file on your computer. No account, no cloud, no AI, no telemetry. The app blocks all network requests.
 - **Optional password.** Encrypts the whole file (scrypt + AES-256-GCM). There is no reset.
 
@@ -24,7 +39,7 @@ Quick start for developers:
 ```
 npm install
 npm start          # run it
-npm test           # save-file format and file-handling tests
+npm test           # file format, file session, Enterprise logic, converter, interface, modes, docs
 npm run dist:win   # Windows portable exe (run on Windows)
 npm run dist:mac   # macOS dmg (run on a Mac)
 ```
@@ -43,14 +58,16 @@ The format is Orbweave's own binary container (signature, version, flags, deflat
 src/        Electron main process, save-file format (orbfile.js), file session (session.js)
 renderer/   the interface (plain HTML, CSS and JavaScript; no framework, no build step)
 build/      app icons
-test/       unit tests for the file format and the file session
+test/       tests: file format, file session, Enterprise logic, workbook converter, interface, modes, docs
+tools/      sheet_to_orbweave.py (workbook to .orbweave converter), build-docs.js, gen-ea-table.js
+docs/       documentation.html (generated), index.html
 ```
 
 Security posture: sandboxed renderer, context isolation, no Node access in the page, a Content-Security-Policy that forbids all network connections, a main-process filter that cancels any non-local request, denied permission requests, and navigation blocked (links open in the default browser).
 
 ## Status
 
-Automated tests (unit tests plus a scripted run of the real Electron app) run on Linux. The Windows and macOS packages are produced by the same configuration, but their file dialogs, menus and first-run security prompts have not been tested as thoroughly. Issues are welcome.
+Automated tests run on Linux: unit tests, a simulated interface in jsdom, and visual checks in headless Chrome. The earlier scripted run of the real Electron app predates Enterprise mode and was not repeated for it. The Windows and macOS packages are produced by the same configuration, but their file dialogs, menus and first-run security prompts have not been tested as thoroughly. Issues are welcome.
 
 ## License
 

@@ -11,6 +11,7 @@ let dragNode=null;
 
 /* ---------------- physics ---------------- */
 function tick(){
+  if(eaDiagramOn()){alpha=0;return;}
   const act=entries.filter(e=>e.vis);const n=act.length;
   if(!n){alpha=0;return;}
   for(let i=0;i<n;i++){
@@ -56,16 +57,17 @@ function seedPositions(){
 function settle(n=500){alpha=1;for(let i=0;i<n&&alpha>0;i++)tick();alpha=0;}
 
 /* ---------------- camera ---------------- */
-const panelPad=()=>$('#panel').classList.contains('open')?Math.min(424,W):0;
+const panelPad=()=>$('#panel').classList.contains('open')?Math.min(($('#panel').offsetWidth||410)+14,W):0;
 const padL=()=>W>900?252:0;
 function target(px,py,k,pad){camT.k=k;camT.x=px+(pad-padL())/(2*k);camT.y=py;camT.active=true;need=true;}
 function bbox(list){
   let a=1e9,b=1e9,c=-1e9,d=-1e9;
-  for(const e of list){a=Math.min(a,e.x-e.r);b=Math.min(b,e.y-e.r);c=Math.max(c,e.x+e.r);d=Math.max(d,e.y+e.r);}
+  const dg=eaDiagramOn();
+  for(const e of list){const L=dg?EA_L.lay.get(e.id):null,hw=L?L.w/2:e.r,hh=L?L.h/2:e.r,x=L?L.x:e.x,y=L?L.y:e.y;a=Math.min(a,x-hw);b=Math.min(b,y-hh);c=Math.max(c,x+hw);d=Math.max(d,y+hh);}
   return {minx:a,miny:b,maxx:c,maxy:d};
 }
 function fitBox(bb,pad,maxK=1.8,instant=false){
-  const aw=Math.max(200,W-pad-padL()-140),ah=Math.max(200,H-300);
+  const aw=Math.max(200,W-pad-padL()-140),ah=Math.max(200,H-(eaDiagramOn()?200:300));
   const bw=Math.max(90,bb.maxx-bb.minx),bh=Math.max(90,bb.maxy-bb.miny);
   const k=Math.max(0.2,Math.min(maxK,aw/bw,ah/bh));
   target((bb.minx+bb.maxx)/2,(bb.miny+bb.maxy)/2,k,pad);
@@ -78,6 +80,7 @@ function fitAll(instant=false){
 }
 function flyToFocus(){
   const e=byId.get(focusId);if(!e)return;
+  if(eaDiagramOn()){eaFly(e);return;}
   const pts=[e];
   for(const id of derived.adj.get(e.id)){const o=byId.get(id);if(o&&o.vis)pts.push(o);}
   if(pts.length===1)target(e.x,e.y,1.5,panelPad());else fitBox(bbox(pts),panelPad(),1.7);
@@ -174,6 +177,7 @@ function draw(t){
     ctx.globalAlpha=s.a;ctx.fillStyle='#cfd9ff';ctx.beginPath();ctx.arc(px,py,s.r,0,TAU);ctx.fill();
   }
   ctx.globalAlpha=1;
+  if(eaDiagramOn()){eaDrawDiagram(t);return;}
   const hl=currentHL();hasFlow=false;
   ctx.lineCap='round';
   for(const x of derived.edges){
@@ -201,8 +205,10 @@ function draw(t){
     if(overlay&&emph){ctx.beginPath();ctx.moveTo(ax,ay);ctx.quadraticCurveTo(cx,cy,bx,by);ctx.strokeStyle=rgbaOf(col,.22);ctx.lineWidth=9;ctx.setLineDash([]);ctx.stroke();}
     ctx.beginPath();ctx.moveTo(ax,ay);ctx.quadraticCurveTo(cx,cy,bx,by);
     if(x.kind==='link'){
-      ctx.strokeStyle=rgbaOf(col,al);ctx.lineWidth=Math.max(1,Math.min(2.4,1.7*Math.sqrt(cam.k)))*(emph?1.3:1);ctx.setLineDash([]);ctx.stroke();
-      if(!x.sym){
+      const nt=eaCfg.on?eaNotation(x):null;
+      ctx.strokeStyle=rgbaOf(col,al);ctx.lineWidth=Math.max(1,Math.min(2.4,1.7*Math.sqrt(cam.k)))*(emph?1.3:1);ctx.setLineDash(nt&&nt.dash?nt.dash:[]);ctx.stroke();ctx.setLineDash([]);
+      if(nt){eaDrawEnds(ctx,nt,ax,ay,cx,cy,bx,by,A,B,L,col,al);}
+      else if(!x.sym){
         const tt=Math.max(.3,Math.min(.95,1-(B.r*Math.max(.35,Math.min(2.2,cam.k))+6)/L));
         const px=(1-tt)*(1-tt)*ax+2*(1-tt)*tt*cx+tt*tt*bx,py=(1-tt)*(1-tt)*ay+2*(1-tt)*tt*cy+tt*tt*by;
         const tx=2*(1-tt)*(cx-ax)+2*tt*(bx-cx),ty=2*(1-tt)*(cy-ay)+2*tt*(by-cy),tl=Math.hypot(tx,ty)||1,ux=tx/tl,uy=ty/tl;
@@ -274,6 +280,7 @@ function draw(t){
 let down=null;
 const pos=ev=>{const r=cv.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top};};
 function nodeAt(px,py){
+  if(eaDiagramOn())return eaNodeAt(px,py);
   let best=null,bd=1e9;
   for(const e of entries){
     if(!e.vis)continue;
@@ -289,6 +296,7 @@ function segDist(px,py,x1,y1,x2,y2){
 }
 /* the line (connection) under the pointer, if any: same curve the drawing uses */
 function edgeAt(px,py){
+  if(eaDiagramOn())return eaEdgeAt(px,py);
   let best=null,bd=1e9;
   for(const x of derived.edges){
     if(x.kind!=='link'||!x.vis||!(x._al>.2))continue;
@@ -315,7 +323,7 @@ cv.addEventListener('pointerdown',ev=>{
 cv.addEventListener('pointermove',ev=>{
   const p=pos(ev);
   if(down){
-    if(!down.moved&&Math.hypot(p.x-down.x,p.y-down.y)>4){down.moved=true;cv.classList.add('dragging');if(down.hit)dragNode=down.hit;}
+    if(!down.moved&&Math.hypot(p.x-down.x,p.y-down.y)>4){down.moved=true;cv.classList.add('dragging');if(down.hit&&!eaDiagramOn())dragNode=down.hit;}
     if(down.moved){
       if(dragNode){dragNode.x=WX(p.x)-down.ox;dragNode.y=WY(p.y)-down.oy;dragNode.pinned=true;reheat(.35);}
       else{cam.x=down.cx-(p.x-down.x)/cam.k;cam.y=down.cy-(p.y-down.y)/cam.k;need=true;}
@@ -332,7 +340,7 @@ cv.addEventListener('pointerup',()=>{
   const d=down;down=null;
   if(!d.moved){
     if(d.hit)focus(d.hit.id);
-    else if(d.edge)focusLink(d.edge.id);
+    else if(d.edge)(d.edge.summary?eaOpenPair(d.edge):focusLink(d.edge.id));
     else if(overlay)clearOverlay();
     else if(focusId||focusLinkId)unfocus();
   }else if(dragNode){
@@ -343,6 +351,7 @@ cv.addEventListener('pointerup',()=>{
 cv.addEventListener('pointerleave',()=>{if(!down){hoverId=null;hoverEdge=null;hideTip();need=true;}});
 cv.addEventListener('dblclick',async ev=>{
   const p=pos(ev);if(nodeAt(p.x,p.y)||edgeAt(p.x,p.y))return;
+  if(eaDiagramOn()){toast('In the diagram, select a box and use “Add inside this”, or use ＋ in the Layers view.',{ms:4500});return;}
   const e=await newEntry({name:'New entry',x:WX(p.x),y:WY(p.y),pinned:true},{edit:true});
   if(e)setTimeout(()=>{const f=$('#f-name');if(f){f.focus();f.select();}},60);
 });

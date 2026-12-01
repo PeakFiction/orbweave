@@ -17,6 +17,7 @@ function source(inp){
   if(k==='fld'){const f=fieldOf(inp);return f?f.options.split(',').map(s=>s.trim()).filter(Boolean):[];}
   return choices[k]||[];
 }
+function entryKinds(){const m=new Map();for(const e of entries){const n=e.name;if(!n)continue;const t=T(e).name;m.set(n,m.has(n)&&m.get(n)!==t?'several categories':t);}return m;}
 function hl(x,q){
   if(!q)return esc(x);
   const i=norm(x).indexOf(q);if(i<0)return esc(x);
@@ -25,9 +26,10 @@ function hl(x,q){
 function build(){
   if(!cur||!cur.isConnected){close();return;}
   const k=cur.dataset.combo,all=source(cur),raw=cur.value.trim(),val=norm(raw),q=filtering?val:'';
-  shown=(q?all.filter(x=>norm(x).includes(q)):all.slice()).slice(0,60);
+  shown=(q?all.filter(x=>norm(x).includes(q)):all.slice()).slice(0,3000);
   if(act>=shown.length)act=shown.length-1;
-  let h=shown.map((x,i)=>`<button type="button" class="ci${norm(x)===val?' sel':''}${i===act?' act':''}" data-i="${i}" role="option"><span class="ct">${hl(x,q)}</span>${norm(x)===val?'<b class="ck">✓</b>':''}</button>`).join('');
+  const kinds=k==='entries'?entryKinds():null;
+  let h=shown.map((x,i)=>`<button type="button" class="ci${norm(x)===val?' sel':''}${i===act?' act':''}" data-i="${i}" role="option"><span class="ct">${hl(x,q)}</span>${kinds&&kinds.get(x)?`<span class="ck2">${esc(kinds.get(x))}</span>`:''}${norm(x)===val?'<b class="ck">✓</b>':''}</button>`).join('');
   if(!shown.length)h+=`<div class="cempty">${all.length?'Nothing matches. Keep typing to use your own text.':(k==='entries'?'No other entries yet.':'This list is empty.')}</div>`;
   if(managed(k)){
     if(raw&&!all.some(x=>norm(x)===val))h+=`<button type="button" class="ci add" data-add="1"><span class="ct">＋ Add “${esc(raw)}” to this list</span></button>`;

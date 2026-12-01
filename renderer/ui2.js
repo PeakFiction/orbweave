@@ -10,12 +10,15 @@ function setView(v){
   viewMode=v;
   $$('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   $('#index').hidden=v!=='index';
-  if(v==='index')renderIndex();else need=true;
+  const lv=$('#layers');if(lv)lv.hidden=v!=='layers';
+  if(v==='index')renderIndex();else if(v==='layers')renderLayers();else need=true;
+  if(typeof eaDiagramSync==='function')eaDiagramSync();
 }
 $('#seg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)setView(b.dataset.v);});
 function openIndexWith(q){ix.q=q;ix.tab='entries';setView('index');}
 function ixPass(e){
   if(ix.type&&e.type!==ix.type)return false;
+  const ep=eaPass(e);if(ep!==undefined)return ep;
   switch(ix.filter){
     case 'starred':return e.starred;
     case 'unsure':return e.conf==='unsure';
@@ -27,13 +30,16 @@ function ixPass(e){
 }
 function renderIndex(){
   const el=$('#index');
-  const tabs=`<div class="tabs"><button class="tab ${ix.tab==='entries'?'on':''}" data-tab="entries">Entries (${entries.length})</button><button class="tab ${ix.tab==='links'?'on':''}" data-tab="links">Connections (${entries.reduce((n,e)=>n+e.links.length,0)})</button></div>`;
+  if(!eaCfg.on&&(ix.tab==='check'||ix.tab==='matrix'))ix.tab='entries';
+  const tabs=`<div class="tabs"><button class="tab ${ix.tab==='entries'?'on':''}" data-tab="entries">Entries (${entries.length})</button><button class="tab ${ix.tab==='links'?'on':''}" data-tab="links">Connections (${entries.reduce((n,e)=>n+e.links.length,0)})</button>${eaIndexTabs()}</div>`;
   let bar='';
   if(ix.tab==='entries'){
     bar=`<div class="bar"><input id="ix-q" placeholder="Filter the list… (also #tag, type:person)" value="${esc(ix.q)}" autocomplete="off">
       ${types.map(t=>`<button class="pillf ${ix.type===t.id?'on':''}" data-ixtype="${esc(t.id)}" style="${ix.type===t.id?`border-color:${t.color}`:''}">${esc(t.name)}</button>`).join('')}</div>
-      <div class="bar" style="padding-top:0">${IX_FILTERS.map(([k,n])=>`<button class="pillf ${ix.filter===k?'on':''}" data-ixf="${k}">${n}</button>`).join('')}
-      <span style="margin-left:auto"><button class="btn sm" data-ixexp="entries">Export CSV</button></span></div>`;
+      <div class="bar" style="padding-top:0">${ixFilters().map(([k,n])=>`<button class="pillf ${ix.filter===k?'on':''}" data-ixf="${k}">${n}</button>`).join('')}
+      <span style="margin-left:auto">${eaCfg.on?'<button class="btn sm" data-eaact2="import">Import ArchiMate XML</button> <button class="btn sm" data-eaact2="export">Export ArchiMate XML</button> ':''}<button class="btn sm" data-ixexp="entries">Export CSV</button></span></div>`;
+  }else if(ix.tab==='check'||ix.tab==='matrix'){
+    bar='';
   }else{
     bar=`<div class="bar"><select id="ix-rel" class="f" style="max-width:260px"><option value="">All connection types</option>${relations.map(r=>`<option value="${esc(r.id)}" ${ix.rel===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
       <span style="margin-left:auto"><button class="btn sm" data-ixexp="links">Export CSV</button></span></div>`;
@@ -43,6 +49,8 @@ function renderIndex(){
 }
 function renderIndexBody(){
   const body=$('#ix-body');if(!body)return;
+  if(ix.tab==='check'){body.innerHTML=eaCheckHTML();return;}
+  if(ix.tab==='matrix'){body.innerHTML=eaMatrixHTML();return;}
   if(ix.tab==='links'){
     const rows=[];
     for(const e of entries)for(const l of e.links){if(ix.rel&&l.rel!==ix.rel)continue;rows.push({e,l,o:byId.get(l.to),r:R(l.rel)});}
@@ -152,7 +160,7 @@ function swatchesHTML(cur,attr){
   return `<div class="swatches">${PALETTE.map(c=>`<button class="sw ${c.toLowerCase()===cur.toLowerCase()?'on':''}" ${attr}="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${cur}" data-pick="${attr}" title="Any colour"></div>`;
 }
 function refreshAfterSchema(){renderHud();if(focusId||focusLinkId)renderPanel();if(viewMode==='index')renderIndex();need=true;commit();}
-const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['data','File & backup'],['help','Tutorial & help']];
+const SETTINGS_TABS=[['types','Categories'],['rels','Connections'],['views','Views'],['ea','Enterprise'],['data','File & backup'],['help','Tutorial & help']];
 function relPreview(r){
   const a='<b>Maya</b>',b='<b>Calculus</b>';
   return r.sym?`${a} ${esc(r.name)} ${b}, and the same read from either side.`:`${a} ${esc(r.name)} ${b}. Seen from ${b}: “${b} ${esc(invName(r))} ${a}”.`;
@@ -241,6 +249,8 @@ function renderSettings(){
       <div><label class="l" for="v-tags">Only entries tagged <span class="muted" style="text-transform:none;letter-spacing:0">(comma separated)</span></label><input class="f" id="v-tags" value="${esc(v.tags.join(', '))}" placeholder="any tag" autocomplete="off"></div></div>
       <div class="pfoot"><button class="btn primary" data-vshow="1">Show this view now</button><button class="btn ghost" data-vdel="1">Delete this view…</button></div></div></div>`;
     }
+  }else if(SET.tab==='ea'){
+    body=eaSettingsHTML();
   }else if(SET.tab==='data'){
     body=`<div class="mb"><div class="scroll dtab">
       <div class="card"><h4>Your file</h4>
@@ -251,19 +261,20 @@ function renderSettings(){
         <p class="muted" style="font-size:13px;margin-top:0">${store.encrypted?'This file is encrypted (AES-256-GCM). The password is asked every time it is opened.':'This file is not encrypted. Anyone who can open the file with Orbweave can read it. A password encrypts the whole file, including pictures.'}</p>
         <div class="btnrow"><button class="btn" data-d="password">${store.encrypted?'Change or remove password…':'Set a password…'}</button></div></div>
       <div class="card"><h4>Export</h4><div class="btnrow">
-        <button class="btn" data-d="csv1">Entries (.csv)</button><button class="btn" data-d="csv2">Connections (.csv)</button><button class="btn" data-d="png">Map as picture (.png)</button></div>
+        <button class="btn" data-d="csv1">Entries (.csv)</button><button class="btn" data-d="csv2">Connections (.csv)</button><button class="btn" data-d="png">Map as picture (.png)</button>${eaCfg.on?'<button class="btn" data-d="eaxml">ArchiMate model (.xml)</button><button class="btn" data-d="eaimp">Import ArchiMate model…</button>':''}</div>
         <p class="muted" style="font-size:12.5px;margin-bottom:0">Exports are plain, unencrypted files with whatever you typed. Store them with the same care as the original.</p></div>
       <div class="card"><h4>Sample map</h4><div class="btnrow"><button class="btn" data-d="sample">Add the sample map</button><button class="btn" data-d="rmsample">Remove sample entries</button></div>
         <p class="muted" style="font-size:12.5px;margin-bottom:0">A small made-up map (a study group and a project) to explore with. It is tagged “sample” so it can be removed cleanly.</p></div>
       <div class="card"><h4>Danger zone</h4><div class="btnrow"><button class="btn" data-d="clear">Delete all entries…</button></div></div></div></div>`;
   }else{
     body=`<div class="mb"><div class="scroll dtab">
-      <div class="card"><h4>Tutorial</h4>
-        <p class="muted" style="font-size:13px;margin-top:0">A short guided tour on a practice map. It works the same in a new empty file and in a file full of entries. Nothing you do in the tutorial is saved: when it ends, your own map is back exactly as you left it.</p>
-        <div class="btnrow"><button class="btn primary" data-d="tour">Start the tutorial</button></div></div>
-      <div class="card"><h4>Quick guide</h4><div class="btnrow"><button class="btn" data-d="guide">Open the quick guide</button></div></div>
+      <div class="card"><h4>Tutorials</h4>
+        <p class="muted" style="font-size:13px;margin-top:0">Two short guided tours, each on a practice model. Each one opens by itself the first time you open a file of that kind, and you can replay either at any time, in any file. Nothing you do in a tutorial is saved: when it ends, your own file is back exactly as you left it.</p>
+        <div class="btnrow"><button class="btn ${eaCfg.on?'':'primary'}" data-d="tour-classic">Classic tutorial</button><button class="btn ${eaCfg.on?'primary':''}" data-d="tour-enterprise">Enterprise tutorial</button></div></div>
+      <div class="card"><h4>Documentation</h4><p class="muted" style="font-size:13px;margin-top:0">How everything works, in full: both modes, every setting, files, shortcuts and troubleshooting. Searchable. Also on the ? button.</p>
+        <div class="btnrow"><button class="btn" data-d="guide">Open the documentation</button></div></div>
       <div class="card"><h4>Keyboard shortcuts</h4>
-        <p class="muted" style="font-size:13px;margin:0;line-height:1.9"><b style="color:var(--ink)">/</b> or <b style="color:var(--ink)">Ctrl/⌘+K</b> search or add · <b style="color:var(--ink)">E</b> edit the open entry · <b style="color:var(--ink)">S</b> star · <b style="color:var(--ink)">F</b> fit everything · <b style="color:var(--ink)">I</b> switch Map / Index · <b style="color:var(--ink)">Esc</b> close · <b style="color:var(--ink)">Alt+Left / Right</b> back / forward · <b style="color:var(--ink)">Ctrl/⌘+Z</b> undo · <b style="color:var(--ink)">Ctrl/⌘+,</b> settings · <b style="color:var(--ink)">?</b> quick guide</p></div></div></div>`;
+        <p class="muted" style="font-size:13px;margin:0;line-height:1.9"><b style="color:var(--ink)">/</b> or <b style="color:var(--ink)">Ctrl/⌘+K</b> search or add · <b style="color:var(--ink)">E</b> edit the open entry · <b style="color:var(--ink)">S</b> star · <b style="color:var(--ink)">F</b> fit everything · <b style="color:var(--ink)">I</b> switch Map / Index · <b style="color:var(--ink)">Esc</b> close · <b style="color:var(--ink)">Alt+Left / Right</b> back / forward · <b style="color:var(--ink)">Ctrl/⌘+Z</b> undo · <b style="color:var(--ink)">Ctrl/⌘+,</b> settings · <b style="color:var(--ink)">?</b> documentation</p></div></div></div>`;
   }
   const foot=draft?`<div class="mfoot ${draft.dirty?'dirty':''}" id="mfoot"><span class="mmsg"></span><button class="btn ghost" data-drevert="1">Revert changes</button><button class="btn primary" data-dsave="1">Save changes</button></div>`:'';
   mb.innerHTML=head+body+foot;
@@ -398,8 +409,8 @@ $('#modal').addEventListener('click',ev=>{
   }
 });
 async function dataAction(a){
-  if(a==='guide'){openHelp();return;}
-  if(a==='tour'){closeModal();startTutorial();return;}
+  if(a==='guide'){openDocs();return;}
+  if(a==='tour-classic'||a==='tour-enterprise'){closeModal();startTutorial({mode:a==='tour-enterprise'?'enterprise':'classic'});return;}
   if(practice){toast('Not available in the practice map.',{warn:true});return;}
   switch(a){
     case 'saveas':await saveAsCopy();break;
@@ -409,6 +420,8 @@ async function dataAction(a){
     case 'password':await passwordFlow();break;
     case 'csv1':exportEntriesCSV();break;
     case 'csv2':exportLinksCSV();break;
+    case 'eaxml':if(draft&&draft.dirty){toast('Save or revert your settings changes first.',{warn:true});break;}closeModal();await eaExportFlow();break;
+    case 'eaimp':if(draft&&draft.dirty){toast('Save or revert your settings changes first.',{warn:true});break;}closeModal();eaImportFlow();break;
     case 'png':{closeModal();setView('map');draw(performance.now());cv.toBlob(b=>downloadBlob(b,'orbweave-map-'+stamp()+'.png'));break;}
     case 'sample':loadSample();break;
     case 'rmsample':removeSample();break;
@@ -419,22 +432,7 @@ async function dataAction(a){
 }
 
 /* ---------------- Help ---------------- */
-function openHelp(){
-  $('#modal').hidden=false;
-  $('#mbox').innerHTML=`<div class="mh"><h3>How Orbweave works</h3><button class="x" style="margin-left:auto" data-mclose="1">✕</button></div><div class="scroll"><div class="muted">Everything stays in your .orbweave file on this computer. Orbweave has no network access and no AI.</div><ul>
-  <li><b>Add:</b> type a name in the bar at the bottom and choose its category. Or double-click empty space on the map. The first time, it asks you to create a category (Person, Task, Idea… your choice).</li>
-  <li><b>Auto-connect:</b> when a description or summary contains another entry’s name, nickname or full name, they link on their own. New entries also pick up older text that already mentions them.</li>
-  <li><b>Connect on purpose:</b> open an entry, press edit, and read it as a sentence: <i>Maya</i> [teaches] <i>Calculus</i>. Choose the words, then the other entry. Make your own words from the list or in Settings, no symbols needed.</li>
-  <li><b>Categories:</b> Settings → Categories. Each one gets its own colour, shape and extra fields.</li>
-  <li><b>Connection types:</b> Settings → Connections. One direction or the same both ways. Tick “something moves along it” to track what moves, how and how often, and to follow it with the “Where it leads / Where it comes from” buttons.</li>
-  <li><b>Views:</b> a view saves which categories, connection types and entries to show. Pick one on the left of the map, or build your own in Settings → Views. The ＋ next to Views saves whatever you have filtered right now.</li>
-  <li><b>Path to…</b> finds the shortest chain between any two entries.</li>
-  <li><b>Index:</b> the Map / Index switch at the top shows an A–Z table of everything, filterable, with CSV export.</li>
-  <li><b>Pictures:</b> in Edit → Picture, or drop an image file straight onto a node.</li>
-  <li><b>Search:</b> <b>/</b> or <b>Ctrl/⌘+K</b>. Try <b>#tag</b>, <b>type:person</b>, <b>status:done</b>.</li>
-  <li><b>Short all-caps names</b> (up to 5 letters, like UX or CPU) only match in capitals, so “ux” in a sentence won’t link. For very common words, tick “Only link when written as @name” on that entry.</li>
-  <li><b>Tutorial:</b> Settings → Tutorial & help starts the guided tour again, any time, on a practice map that never touches your file.</li></ul></div>`;
-}
+function openHelp(id){openDocs(typeof id==='string'?id:undefined);}
 $('#b-help').onclick=openHelp;
 
 /* ---------------- command bar ---------------- */
@@ -515,20 +513,24 @@ function updateWelcome(){
   const w=$('#welcome');
   if(entries.length||viewMode!=='map'||tourOn){w.hidden=true;return;}
   w.hidden=false;
+  const ent=curMode()==='enterprise',tourBtn=`<button class="btn primary" data-w="tour">Take the ${ent?'Enterprise':'Classic'} tutorial</button><button class="btn" data-w="sample">Add a sample map</button>`;
   if(!types.length){
     w.innerHTML=`<h2>Your map is empty</h2><p>Orbweave maps anything: people, ideas, projects, courses, tools, and how they connect. First, choose the kinds of things you want to map. You can change this at any time.</p>
       <div class="starters center">${STARTER_CATEGORIES.slice(0,8).map(c=>`<button class="tdot" data-w="cat" data-name="${esc(c.name)}">＋ ${esc(c.name)}</button>`).join('')}<button class="tdot plus" data-w="mycat">＋ My own…</button></div>
-      <div class="btns"><button class="btn primary" data-w="tour">Take the tutorial</button><button class="btn" data-w="sample">Add a sample map</button></div>
+      <div class="btns">${tourBtn}</div>
       <p class="muted small" style="margin:14px 0 0">Or skip this: type a name in the bar below and it will ask for a category.</p>`;
+  }else if(ent){
+    w.innerHTML=`<h2>Your model is empty</h2><p>Type a name in the bar below to add your first system, application or capability, and pick its category. Boxes and cards appear as you connect things with “is part of”.</p>
+      <div class="btns">${tourBtn}</div>`;
   }else{
     w.innerHTML=`<h2>Add your first entry</h2><p>Type a name in the bar below. Anything you mention by name in a description connects on its own.</p>
-      <div class="btns"><button class="btn primary" data-w="tour">Take the tutorial</button><button class="btn" data-w="sample">Add a sample map</button></div>`;
+      <div class="btns">${tourBtn}</div>`;
   }
 }
 $('#welcome').addEventListener('click',ev=>{
   const b=ev.target.closest('[data-w]');if(!b)return;
   const k=b.dataset.w;
-  if(k==='tour')startTutorial();
+  if(k==='tour')startTutorial({mode:curMode()});
   else if(k==='sample')loadSample();
   else if(k==='cat'){addCategory(b.dataset.name);refreshAfterSchema();updateWelcome();}
   else if(k==='mycat')createCategoryFlow();
