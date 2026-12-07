@@ -31,24 +31,47 @@ const BUILTIN_LENSES=[
   {id:'all',name:'Everything'},
   {id:'star',name:'Starred only',starred:true}
 ];
-const allViews=()=>[...BUILTIN_LENSES,...lenses];
+/* Enterprise mode: one built-in view per domain (not stored in the file, always there) */
+const DOM_VIEWS=()=>eaCfg.on?EA.DOMAINS.map(([k,n])=>({id:'dom:'+k,name:n+' domain',hiddenDomains:EA.DOMAINS.map(d=>d[0]).concat('_none').filter(d=>d!==k)})):[];
+const allViews=()=>[...BUILTIN_LENSES,...DOM_VIEWS(),...lenses];
 function applyLens(l,{fit=true}={}){
-  hidden.clear();relOff.clear();
+  hidden.clear();relOff.clear();hiddenDom.clear();
   (l.hiddenTypes||[]).forEach(t=>hidden.add(t));
+  (l.hiddenDomains||[]).forEach(d=>hiddenDom.add(d));
   (l.hiddenRels||[]).forEach(r=>relOff.add(r));
   if(l.mentions===false)relOff.add('_mention');
   onlyStarred=!!l.starred;viewMinImp=l.minImp||0;viewTags=(l.tags||[]).slice();
   activeLens=l.id;clearOverlay();recomputeVis();renderHud();reheat(.3);if(fit)fitAll();
 }
-const isFiltered=()=>hidden.size>0||relOff.size>0||onlyStarred||viewMinImp>0||viewTags.length>0;
+const isFiltered=()=>hidden.size>0||(eaCfg.on&&hiddenDom.size>0)||relOff.size>0||onlyStarred||viewMinImp>0||viewTags.length>0;
 function lensFromCurrent(name){
-  return normLens({id:uid('v'),name,hiddenTypes:[...hidden],hiddenRels:[...relOff].filter(r=>r!=='_mention'),mentions:!relOff.has('_mention'),starred:onlyStarred,minImp:viewMinImp,tags:viewTags});
+  return normLens({id:uid('v'),name,hiddenTypes:[...hidden],hiddenRels:[...relOff].filter(r=>r!=='_mention'),mentions:!relOff.has('_mention'),starred:onlyStarred,minImp:viewMinImp,tags:viewTags,hiddenDomains:eaCfg.on?[...hiddenDom]:[]});
 }
 function renderHud(){
   const cnt=new Map();for(const e of entries)cnt.set(e.type,(cnt.get(e.type)||0)+1);
   $('#counts').innerHTML=`${entries.length} entr${entries.length===1?'y':'ies'} · ${derived.edges.length} connection${derived.edges.length===1?'':'s'}`+(isFiltered()?` · <button class="lnk" data-hud="unfilter">show all</button>`:'');
+  const dEl=$('#h-doms');
+  if(dEl){
+    dEl.hidden=!eaCfg.on;
+    if(eaCfg.on){
+      const dc=new Map();for(const e of entries)dc.set(e.domain||'_none',(dc.get(e.domain||'_none')||0)+1);
+      const list=EA.DOMAINS.map(([k,n,c])=>[k,n,c]).concat(dc.get('_none')?[['_none','No domain','#a8b3cf']]:[]);
+      dEl.innerHTML=`<div class="hh"><span>Domains</span></div>`+list.map(([k,n,c])=>`<button class="fchip dchip ${hiddenDom.has(k)?'off':''}" data-dk="${k}" style="--c:${c}"><i class="dot"></i>${esc(n)}<span class="n">${dc.get(k)||0}</span></button>`).join('');
+    }else dEl.innerHTML='';
+  }
+  const hudTypes=()=>{
+    const chip=t=>`<button class="fchip ${hidden.has(t.id)?'off':''}" data-k="${esc(t.id)}" style="--c:${t.color}"><i class="dot"></i>${esc(t.name)}<span class="n">${cnt.get(t.id)||0}</span></button>`;
+    if(!eaCfg.on)return types.map(chip).join('');
+    let out='';
+    for(const [dk,dn] of EA.DOMAINS.map(d=>[d[0],d[1]]).concat([['','Any domain']])){
+      const ts=types.filter(t=>(EA.catDomain(t)||'')===dk);if(!ts.length)continue;
+      out+=`<div class="dsub">${esc(dn)}</div>`+ts.map(chip).join('');
+    }
+    if(cnt.get(''))out+=`<div class="dsub">No category</div><button class="fchip ${hidden.has('')?'off':''}" data-k="" style="--c:#a8b3cf"><i class="dot"></i>No category<span class="n">${cnt.get('')}</span></button>`;
+    return out;
+  };
   $('#h-types').innerHTML=`<div class="hh"><span>Categories</span><button class="x" data-hud="cats" title="Add or edit categories" style="min-width:22px;height:22px;font-size:12px">✎</button></div>`+
-    (types.length?types.map(t=>`<button class="fchip ${hidden.has(t.id)?'off':''}" data-k="${esc(t.id)}" style="--c:${t.color}"><i class="dot"></i>${esc(t.name)}<span class="n">${cnt.get(t.id)||0}</span></button>`).join(''):
+    (types.length?hudTypes():
     `<div class="muted" style="padding:2px 8px 6px;font-size:12px">None yet. Add one when you add your first entry, or <button class="lnk" data-hud="cats">create one now</button>.</div>`);
   $('#h-lens').innerHTML=`<div class="hh"><span>Views</span><button class="x" data-hud="newview" title="Save the current filters as a new view" style="min-width:22px;height:22px;font-size:14px">＋</button></div>`+
     allViews().map(l=>`<button class="lchip ${activeLens===l.id?'on':''}" data-lens="${esc(l.id)}">${esc(l.name)}${lenses.includes(l)?`<span class="x2" data-lensedit="${esc(l.id)}" title="Edit this view">✎</span>`:''}</button>`).join('');
@@ -60,6 +83,10 @@ function renderHud(){
   updateWelcome();
 }
 $('#counts').addEventListener('click',ev=>{if(ev.target.closest('[data-hud="unfilter"]'))applyLens(BUILTIN_LENSES[0]);});
+$('#h-doms').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-dk]');if(!b)return;
+  const k=b.dataset.dk;hiddenDom.has(k)?hiddenDom.delete(k):hiddenDom.add(k);activeLens=null;recomputeVis();renderHud();reheat(.3);
+});
 $('#h-types').addEventListener('click',ev=>{
   const h=ev.target.closest('[data-hud]');if(h){openSettings('types');return;}
   const b=ev.target.closest('.fchip');if(!b)return;
@@ -133,13 +160,14 @@ function addEntry(o,{focus:doFocus=true,edit=false}={}){
   const e=mk(o);
   entries.push(e);byId.set(e.id,e);
   if(e.type&&!typeById.has(e.type))e.type=types[0]?types[0].id:'';
+  if(eaCfg.on&&!e.domain)e.domain=EA.suggestDomain(e,typeById)||lastDomain||'';
   derive();
   if(!Number.isFinite(e.x)){
     const nb=[...derived.adj.get(e.id)].map(i=>byId.get(i));
     if(nb.length){e.x=nb.reduce((s,n)=>s+n.x,0)/nb.length+(Math.random()-.5)*90;e.y=nb.reduce((s,n)=>s+n.y,0)/nb.length+(Math.random()-.5)*90;}
     else{e.x=cam.x+(Math.random()-.5)*160;e.y=cam.y+(Math.random()-.5)*160;}
   }
-  lastType=e.type;reheat(.8);commit();
+  lastType=e.type;if(e.domain)lastDomain=e.domain;reheat(.8);commit();
   if(doFocus)focus(e.id,{edit});
   return e;
 }
@@ -165,7 +193,25 @@ async function ensureType(id){
   const t=await createCategoryFlow('Create your first category','Categories say what kind of thing an entry is (a person, a task, an idea…). Pick one to begin. You can add more at any time.');
   return t?t.id:null;
 }
+/* Enterprise mode: ask which domain, once; after that the last one is used (it can be changed in the editor) */
+async function askDomain(){
+  const r=await showDlg({title:'Which domain?',msg:'Every entry in Enterprise mode belongs to one of the four architecture domains. Pick one; you can change it any time. The next new entries start in the same domain.',
+    buttons:[{id:'cancel',label:'Cancel'}].concat(EA.DOMAINS.map(([k,n],i)=>({id:k,label:n,primary:i===1})))});
+  return r?r.button:'';
+}
+async function eaNewEntry(o,opts){
+  if(o.type==='__new'){const t=await createCategoryFlow();if(!t)return null;o.type=t.id;if(o.domain&&!EA.catDomain(t))t.domain=o.domain;}
+  const given=o.type&&typeById.has(o.type)?typeById.get(o.type):null;
+  let dom=EA.domKey(o.domain)||EA.catDomain(given)||lastDomain;
+  if(!dom){dom=await askDomain();if(!dom)return null;}
+  let type='';
+  if(given)type=given.id;
+  else if(o.type===''){type='';}
+  else{const lt=typeById.get(lastType);if(lt&&(!EA.catDomain(lt)||EA.catDomain(lt)===dom))type=lt.id;}
+  return addEntry(Object.assign({},o,{type,domain:dom}),opts);
+}
 async function newEntry(o,opts){
+  if(eaCfg.on)return eaNewEntry(o,opts);
   if(o.type==='__new'){const t=await createCategoryFlow();if(!t)return null;o.type=t.id;}
   else{const id=await ensureType(o.type);if(id===null)return null;o.type=id;}
   return addEntry(o,opts);
@@ -327,7 +373,7 @@ function lrowsHTML(e){
       :`<div class="lfld wide"><button class="btn sm ghost" data-act="relset" data-rel="${esc(r.id)}">＋ Add details (what moves, how, through what…) to “${esc(r.name)}” connections</button></div>`;
     rows.push(`<div class="lrow${x.id===freshLid?' fresh':''}" data-rowlid="${x.id}"><div class="top"><select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>${eaLinkMark(x)}
       <button class="cn" data-act="goto" data-id="${other.id}" style="--c:${nodeColor(other)}"><i class="dot"></i>${esc(label(other))}</button>
-      <button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
+      ${r.sym?'':`<button class="x rev" data-act="lreverse" data-lid="${x.id}" title="Reverse the direction (${esc(out?label(e)+' → '+label(other):label(other)+' → '+label(e))} becomes ${esc(out?label(other)+' → '+label(e):label(e)+' → '+label(other))})">⇄</button>`}<button class="x" data-act="lunlink" data-lid="${x.id}" title="Remove this connection">✕</button></div>
       <div class="ldet">${flds}
         <div class="lfld wide"><label class="lfl">Note</label><input class="lf" data-lid="${x.id}" data-f="note" placeholder="Anything else about this connection (optional)" value="${esc(x.note)}"></div>${setBtn}</div></div>`);
   }
@@ -344,8 +390,15 @@ function cfHTML(f,v,t){
 }
 function editHTML(e){
   const t=T(e),u=imgURL(e.image);
-  const basics=`<label class="l">What is it?</label>
-    <div class="typerow">${types.length?'':'<span class="muted" style="font-size:13px">No categories yet.</span>'}${types.map(k=>`<button class="tchip ${e.type===k.id?'on':''}" data-act="settype" data-type="${esc(k.id)}" style="--c:${k.color}"><i></i>${esc(k.name)}</button>`).join('')}<button class="tchip plus" data-act="newtype">＋ New category</button></div>
+  const kindRow=eaCfg.on
+    ?`<label class="l">Domain</label>
+    <div class="typerow">${EA.DOMAINS.map(([k,n,c])=>`<button class="tchip ${e.domain===k?'on':''}" data-act="setdomain" data-domain="${k}" style="--c:${c}"><i></i>${esc(n)}</button>`).join('')}</div>
+    ${e.domain?'':'<div class="muted small" style="margin:-2px 0 6px">Every entry needs a domain. Pick one.</div>'}
+    <label class="l">Category <span class="muted" style="text-transform:none;letter-spacing:0">(optional)</span></label>
+    <div class="typerow"><button class="tchip ${e.type===''?'on':''}" data-act="settype" data-type="" style="--c:${e.domain?EA.DOMAIN[e.domain].color:'#a8b3cf'}"><i></i>No category</button>${types.filter(k=>!e.domain||!EA.catDomain(k)||EA.catDomain(k)===e.domain).map(k=>`<button class="tchip ${e.type===k.id?'on':''}" data-act="settype" data-type="${esc(k.id)}" style="--c:${k.color}"><i></i>${esc(k.name)}</button>`).join('')}<button class="tchip plus" data-act="newtype">＋ New category</button></div>`
+    :`<label class="l">What is it?</label>
+    <div class="typerow">${types.length?'':'<span class="muted" style="font-size:13px">No categories yet.</span>'}${types.map(k=>`<button class="tchip ${e.type===k.id?'on':''}" data-act="settype" data-type="${esc(k.id)}" style="--c:${k.color}"><i></i>${esc(k.name)}</button>`).join('')}<button class="tchip plus" data-act="newtype">＋ New category</button></div>`;
+  const basics=`${kindRow}
     <label class="l" for="f-name">Name or abbreviation</label><input class="f" id="f-name" value="${esc(e.name)}" placeholder="e.g. Calculus, Maya, Q3 report" autocomplete="off">
     <label class="l" for="f-full">Full name / what it stands for</label><input class="f" id="f-full" value="${esc(e.full)}" placeholder="e.g. a longer or formal name (optional)" autocomplete="off">
     <label class="l" for="f-alias">Other names <span class="muted" style="text-transform:none;letter-spacing:0">(comma separated)</span></label><input class="f" id="f-alias" value="${esc(e.aliases.join(', '))}" autocomplete="off">
@@ -375,7 +428,7 @@ function editHTML(e){
     <label class="chk"><input type="checkbox" id="f-pin" ${e.pinned?'checked':''}> Pin position on the map</label></div>`;
   return `<div class="ptop"><span class="pill" style="--c:${t.color}"><i></i>Editing</span><button class="btn primary" data-act="done">Done</button></div>
   ${sec('basics','Basics','',basics)}${sec('desc','Description','type @ to insert an entry',desc)}${sec('conn','Connections','',conn)}
-  ${sec('details','Details','status, contact, sources',details)}${eaCfg.on?sec('arch','Architecture','ArchiMate, TOGAF, owner',eaEditHTML(e)):''}${sec('custom',esc(t.name)+' fields','',custom)}${sec('image','Picture','optional',image)}${sec('misc','Tags & options','',misc)}
+  ${sec('details','Details','status, contact, sources',details)}${eaCfg.on?sec('arch','Architecture','ArchiMate, TOGAF, owner',eaEditHTML(e)):''}${(t.domainOnly||e.type==='')?'':sec('custom',esc(t.name)+' fields','',custom)}${sec('image','Picture','optional',image)}${sec('misc','Tags & options','',misc)}
   <div class="pfoot"><button class="btn ghost" data-act="del">Delete entry</button></div>`;
 }
 function linkHTML(f){
@@ -389,7 +442,7 @@ function linkHTML(f){
   <div class="lksent"><button class="cn" data-act="goto" data-id="${a.id}" style="--c:${nodeColor(a)}"><i class="dot"></i>${esc(label(a))}</button>
     <span class="lkrel" style="--c:${r.color}">${esc(r.name)}</span>
     <button class="cn" data-act="goto" data-id="${b.id}" style="--c:${nodeColor(b)}"><i class="dot"></i>${esc(label(b))}</button></div>
-  ${r.sym?'':`<div class="muted small" style="margin:2px 0 10px">Seen from the other side: ${esc(label(b))} ${esc(invName(r))} ${esc(label(a))}.</div>`}
+  ${r.sym?'':`<div class="revrow"><button class="btn sm rev" data-act="lreverse" data-lid="${l.id}" title="Swap the two ends: ${esc(label(b))} ${esc(r.name)} ${esc(label(a))}">⇄ Reverse direction</button><span class="muted small">Seen from the other side: ${esc(label(b))} ${esc(invName(r))} ${esc(label(a))}.</span></div>`}
   <label class="l">Type of connection</label><select class="lrel f" data-lid="${l.id}" title="Type of connection">${opts}</select>
   ${eaLinkBlock(a,b,l,r)}
   <div class="ldet lkdet" style="margin-top:12px">${flds}
@@ -479,7 +532,7 @@ panelEl.addEventListener('input',ev=>{
 panelEl.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b)return;
   const e=byId.get(focusId),act=b.dataset.act;
-  if(!e&&!['goto','close','relset','lunlink'].includes(act))return;
+  if(!e&&!['goto','close','relset','lunlink','lreverse'].includes(act))return;
   switch(act){
     case 'goto':focus(b.dataset.id);break;
     case 'close':clearOverlay();unfocus();break;
@@ -490,9 +543,18 @@ panelEl.addEventListener('click',ev=>{
     case 'trace-out':runTrace('out',e.id);break;
     case 'trace-in':runTrace('in',e.id);break;
     case 'trace-path':pathMode=!pathMode;renderPanel();break;
-    case 'settype':e.type=b.dataset.type;lastType=e.type;touch(e);derive();renderPanel();commit();break;
+    case 'settype':{
+      e.type=b.dataset.type;if(e.type)lastType=e.type;
+      if(eaCfg.on&&e.type){const cd=EA.catDomain(typeById.get(e.type));if(cd&&e.domain!==cd){e.domain=cd;lastDomain=cd;}}
+      touch(e);derive();renderPanel();commit();break;}
+    case 'setdomain':{
+      const d=b.dataset.domain,ct=typeById.get(e.type),cd=ct?EA.catDomain(ct):'';
+      e.domain=d;lastDomain=d;
+      if(ct&&cd&&cd!==d){e.type='';toast(`Category cleared: “${ct.name}” belongs to the ${EA.DOMAIN[cd].name} domain. Ctrl/⌘+Z brings it back.`,{ms:5200});}
+      touch(e);derive();renderPanel();commit();break;}
     case 'newtype':
-      createCategoryFlow().then(nt=>{if(nt&&byId.has(e.id)){e.type=nt.id;touch(e);derive();renderPanel();commit();}});break;
+      createCategoryFlow().then(nt=>{if(nt&&byId.has(e.id)){if(eaCfg.on&&e.domain&&!EA.catDomain(nt))nt.domain=e.domain;e.type=nt.id;if(eaCfg.on&&EA.catDomain(nt))e.domain=EA.catDomain(nt);touch(e);derive();renderPanel();commit();}});break;
+    case 'lreverse':{if(reverseLink(b.dataset.lid))renderPanel();break;}
     case 'urladd':e.urls.push({label:'',url:''});renderPanel();break;
     case 'relset':SET.selRel=b.dataset.rel;openSettings('rels');break;
     case 'urldel':e.urls.splice(+b.dataset.i,1);touch(e);renderPanel();commit();break;
@@ -509,6 +571,31 @@ panelEl.addEventListener('click',ev=>{
       break;
   }
 });
+/* Flip a connection's direction: A → B becomes B → A. Same type, same details, same note: one click, one undo step.
+   Connection types that read the same both ways (“works with”) have nothing to flip. */
+function reverseLink(lid){
+  const f=findLink(lid);if(!f)return false;
+  const a=f.owner,b=byId.get(f.link.to),r=R(f.link.rel);
+  if(!b)return false;
+  if(r.sym){toast(`“${r.name}” reads the same both ways, so there is nothing to reverse.`,{ms:3400});return false;}
+  if(b.links.some(l=>l.to===a.id&&l.rel===f.link.rel)){toast(`${label(b)} already has a “${r.name}” connection to ${label(a)}.`,{warn:true,ms:5200});return false;}
+  let warned=false;
+  if(eaCfg.on){
+    const i=EA.linkInfo(b,{to:a.id,rel:f.link.rel},byId,typeById,relById);
+    if(i.status==='invalid'){
+      const msg=`ArchiMate does not allow ${relLabel(i.relKey)} from ${elLabel(i.src)} to ${elLabel(i.tgt)}.`;
+      if(eaCfg.strict){toast(msg+' Strict mode kept the original direction.',{warn:true,ms:7000});return false;}
+      toast(msg+' Reversed anyway; it is flagged in the model check.',{warn:true,ms:6500});warned=true;
+    }
+  }
+  a.links=a.links.filter(l=>l.id!==lid);
+  f.link.to=a.id;b.links.push(f.link);touch(a);touch(b);
+  if(focusLinkId===lid)linkEnds=[b.id,a.id];
+  derive();reheat(.4);commit();
+  freshLid=lid;clearTimeout(reverseLink.t);reverseLink.t=setTimeout(()=>{freshLid=null;document.querySelectorAll('.fresh').forEach(n=>n.classList.remove('fresh'));},2400);
+  if(!warned)toast(`Reversed: ${label(b)} ${r.name} ${label(a)}.`,{ms:2800});
+  return true;
+}
 function makeConn(e,otherId){
   const [rid,dir]=($('#f-rel')&&$('#f-rel').value!=='__new|'?$('#f-rel').value:lastRelSel).split('|');
   if(!relById.has(rid)){toast('Pick how they connect first.',{warn:true});return;}

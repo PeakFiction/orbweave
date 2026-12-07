@@ -57,11 +57,11 @@ function classicSampleModel(){
 
 
 function enterpriseSampleModel(){
-  const mkType=(id,name,shape,color,el)=>({id:'sx-'+id,name,shape,color,fields:[],ea:{el}});
+  const mkType=(id,name,shape,color,el,domain)=>Object.assign({id:'sx-'+id,name,shape,color,fields:[],ea:{el}},domain?{domain}:{});
   const types=[
     mkType('cap','Capability','circle','#6ea8ff','Capability'),
     mkType('proc','Business Process','diamond','#ff7eb6','BusinessProcess'),
-    mkType('group','Group','square','#b79cff','Grouping'),
+    mkType('group','Group','square','#b79cff','Grouping','application'),
     mkType('app','Application','hexagon','#5eeb9b','ApplicationComponent'),
     mkType('data','Data Object','diamond','#ffd166','DataObject'),
     mkType('plat','Platform','square','#ff8a5c','Node')
@@ -75,7 +75,7 @@ function enterpriseSampleModel(){
     {id:'sx-accesses',name:'accesses',inverse:'is accessed by',color:'#ffd166',ea:{rel:'Access',rev:false}}
   ];
   let n=0;
-  const E=(id,type,name,summary,links=[],x={})=>Object.assign({id:'sx-e-'+id,type:'sx-'+type,name,summary,desc:'',tags:['sample'],
+  const E=(id,type,name,summary,links=[],x={})=>Object.assign({id:'sx-e-'+id,type:type?'sx-'+type:'',name,summary,desc:'',tags:['sample'],
     links:links.map(([to,rel,o])=>Object.assign({id:'sx-l-'+(++n),to:'sx-e-'+to,rel:'sx-'+rel},o||{}))},x);
   const D=(data,method,freq)=>({d:{data,method,freq}});
   const entries=[
@@ -101,7 +101,8 @@ function enterpriseSampleModel(){
     E('ship-order','proc','Ship order','What the warehouse does.'),
     E('order','data','Order','One customer order.'),
     E('invoice','data','Invoice','What the customer owes.',[['inv','sends',D('Invoice','File transfer','Per order')]]),
-    E('cloud','plat','Cloud Platform','Hosts the shop.',[['web','serves'],['cart','serves']],{owner:'Platform Team'})
+    E('cloud','plat','Cloud Platform','Hosts the shop.',[['web','serves'],['cart','serves']],{owner:'Platform Team'}),
+    E('lake','','Customer Data Lake','Has a domain but no category: it was never filed under one.',[['invoice','accesses']],{domain:'data',owner:'Data Team'})
   ];
   return {app:'orbweave',v:1,types,relations,lenses:[],entries,ea:{on:true,diagram:true}};
 }

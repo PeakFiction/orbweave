@@ -172,4 +172,40 @@ assert.strictEqual(EA.suggestElement('Architecture Building Block'), 'Capability
 assert.strictEqual(EA.suggestElement('Trigger'), 'ApplicationProcess');
 assert.strictEqual(EA.suggestElement('zzz'), '');
 assert.strictEqual(EA.togafDomain('ApplicationComponent'), 'Application');
+
+// ---- domains
+assert.deepStrictEqual(EA.DOMAINS.map(d => d[0]), ['business', 'application', 'data', 'technology']);
+assert.strictEqual(EA.domainOfEl('BusinessProcess'), 'business');
+assert.strictEqual(EA.domainOfEl('Capability'), 'business');
+assert.strictEqual(EA.domainOfEl('ApplicationComponent'), 'application');
+assert.strictEqual(EA.domainOfEl('DataObject'), 'data');
+assert.strictEqual(EA.domainOfEl('Node'), 'technology');
+assert.strictEqual(EA.domainOfEl('Grouping'), '', 'a grouping has no domain of its own');
+assert.strictEqual(EA.domainOfEl(''), '');
+assert.strictEqual(EA.domKey('nonsense'), ''); assert.strictEqual(EA.domKey('data'), 'data'); assert.strictEqual(EA.domKey({}), '');
+{
+  const dm = mkModel();
+  for (const e of dm.entries) delete e.domain;
+  const before = EA.audit(dm);
+  assert.strictEqual(before.noDomain.length, dm.entries.length, 'nothing has a domain yet');
+  const n = EA.fillDomains(dm);
+  const after = EA.audit(dm);
+  assert.strictEqual(after.noDomain.length, dm.entries.length - n, 'the rest cannot be worked out');
+  assert(n > 0 && Object.values(after.byDomain).reduce((a, b) => a + b, 0) === n);
+  // a category's own domain beats its element; an entry's own domain beats both
+  const t = dm.types.find(x => x.ea && x.ea.el); t.domain = 'data';
+  const e = dm.entries.find(x => x.type === t.id); delete e.domain;
+  assert.strictEqual(EA.suggestDomain(e, new Map(dm.types.map(x => [x.id, x]))), 'data');
+  e.domain = 'technology';
+  assert.strictEqual(EA.suggestDomain(e, new Map(dm.types.map(x => [x.id, x]))), 'technology');
+  assert.strictEqual(EA.fillDomains(dm) >= 0, true);
+  assert.strictEqual(e.domain, 'technology', 'filling never overwrites a domain that is set');
+  // exchange file round trip keeps it, even on an entry with no category
+  const m2 = mkModel(); m2.entries[0].domain = 'data'; m2.entries[0].type = ''; m2.entries[0].eaEl = 'DataObject';
+  const x = EA.toExchangeXML(m2, { name: 'd' });
+  assert(x.xml.includes('Orbweave domain'), 'domain is written as a property');
+  const back = EA.mergeImport({ types: [], relations: [], entries: [] }, EA.parseExchange(x.xml), {});
+  assert(back.model.entries.some(en => en.domain === 'data'), 'domain survives the round trip');
+  assert(back.model.entries.every(en => !en.domain || EA.DOMAIN[en.domain]), 'only real domains come back');
+}
 console.log('ea tests ok');

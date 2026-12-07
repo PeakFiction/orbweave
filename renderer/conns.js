@@ -38,7 +38,7 @@ function connRowHTML(e,x){
   const note=`<div class="lfld wide"><label class="lfl">Note</label><input class="lf" data-lid="${x.id}" data-f="note" placeholder="optional" value="${esc(x.note)}"></div>`;
   const setBtn=`<button class="btn sm ghost cvset" data-act="relset" data-rel="${esc(r.id)}" title="Change which details “${esc(r.name)}” connections have">⚙</button>`;
   return `<div class="crow${x.id===freshLid?' fresh':''}" data-rowlid="${x.id}">
-    <div class="cmain"><span class="cdir ${out?'o':'i'}" title="${out?'This entry points to the other one':'The other one points to this entry'}">${out?'→':'←'}</span>
+    <div class="cmain">${r.sym?`<span class="cdir ${out?'o':'i'}" title="Reads the same both ways">${out?'→':'←'}</span>`:`<button class="cdir rv ${out?'o':'i'}" data-act="lreverse" data-lid="${x.id}" title="${out?esc(label(e))+' → '+esc(label(o)):esc(label(o))+' → '+esc(label(e))}. Click to reverse the direction.">${out?'→':'←'}</button>`}
       <select class="lrel" data-lid="${x.id}" title="Relationship">${opts}</select>
       ${eaLinkMark(x)?`<div class="cwho">${eaLinkMark(x)}</div>`:''}
       <div class="cwho"><button class="cn" data-act="goto" data-id="${o.id}" style="--c:${nodeColor(o)}" title="Open ${esc(label(o))}"><i class="dot"></i>${esc(label(o))}</button>
@@ -85,7 +85,7 @@ function pairHTML(){
     if(!f||!g)return '';
     return `<div class="prow" data-cv="link" data-lid="${x.id}" title="Open this connection">
       <button class="cn" data-cv="goto" data-id="${f.id}" style="--c:${nodeColor(f)}"><i class="dot"></i>${esc(label(f))}</button>
-      <span class="prel" style="--c:${x.color}">${esc(r.name)} →</span>
+      <span class="prel" style="--c:${x.color}">${esc(r.name)} →</span>${r.sym?'':`<button class="x rev" data-act="lreverse" data-lid="${x.id}" title="Reverse the direction">⇄</button>`}
       <button class="cn" data-cv="goto" data-id="${g.id}" style="--c:${nodeColor(g)}"><i class="dot"></i>${esc(label(g))}</button>
       <span class="pnote">${esc(edgeText(x)===r.name?'':edgeText(x))}</span></div>`;
   }).join('');
@@ -98,6 +98,7 @@ function pairHTML(){
 
 /* ---------------- events ---------------- */
 panelEl.addEventListener('click',ev=>{
+  if(ev.target.closest('[data-act="lreverse"]'))return;   // handled by the panel's action handler
   const b=ev.target.closest('[data-cv]');if(!b)return;
   ev.stopPropagation();
   switch(b.dataset.cv){

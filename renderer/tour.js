@@ -12,14 +12,14 @@ let tourStash=null,tourStep=0,tourTimer=0,tourFirst=false,tourResolve=null,tourN
 async function enterPractice(mode){
   if(store.file)await flushNowAsync();
   clearTimeout(commitT);clearTimeout(persistT);
-  tourStash={eaCfg,types,relations,lenses,choices,entries,hidden:new Set(hidden),relOff:new Set(relOff),onlyStarred,viewMinImp,viewTags:viewTags.slice(),activeLens,
-    focusId,editing,hist:hist.slice(),hi,viewMode,lastType,lastRelSel,undoStack,redoStack,lastSnap,cam:{x:cam.x,y:cam.y,k:cam.k},ix:Object.assign({},ix)};
+  tourStash={eaCfg,types,relations,lenses,choices,entries,hidden:new Set(hidden),hiddenDom:new Set(hiddenDom),relOff:new Set(relOff),onlyStarred,viewMinImp,viewTags:viewTags.slice(),activeLens,
+    focusId,editing,hist:hist.slice(),hi,viewMode,lastType,lastDomain,lastRelSel,undoStack,redoStack,lastSnap,cam:{x:cam.x,y:cam.y,k:cam.k},ix:Object.assign({},ix)};
   tourStatus=$('#status').textContent;
   practice=true;
   loadData(sampleModel(mode));
-  hidden.clear();relOff.clear();onlyStarred=false;viewMinImp=0;viewTags=[];activeLens='all';
+  hidden.clear();hiddenDom.clear();relOff.clear();onlyStarred=false;viewMinImp=0;viewTags=[];activeLens='all';
   focusId=null;focusLinkId=null;linkEnds=null;hoverEdge=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;hist=[];hi=-1;
-  undoStack=[];redoStack=[];lastType='';lastRelSel='related|f';
+  undoStack=[];redoStack=[];lastType='';lastDomain='';lastRelSel='related|f';
   $('#panel').classList.remove('open');document.body.classList.remove('panel');
   setView('map');renderOvl();derive();seedPositions();settle(260);eaApplyMode();fitAll(true);renderHud();updateNav();
   lastSnap=snapNow();
@@ -29,9 +29,9 @@ function leavePractice(){
   const s=tourStash;practice=false;tourStash=null;
   clearTimeout(commitT);clearTimeout(persistT);
   eaCfg=s.eaCfg;types=s.types;relations=s.relations;lenses=s.lenses;choices=s.choices;entries=s.entries;
-  hidden.clear();s.hidden.forEach(x=>hidden.add(x));relOff.clear();s.relOff.forEach(x=>relOff.add(x));
+  hidden.clear();s.hidden.forEach(x=>hidden.add(x));hiddenDom.clear();s.hiddenDom.forEach(x=>hiddenDom.add(x));relOff.clear();s.relOff.forEach(x=>relOff.add(x));
   onlyStarred=s.onlyStarred;viewMinImp=s.viewMinImp;viewTags=s.viewTags;activeLens=s.activeLens;
-  hist=s.hist;hi=s.hi;lastType=s.lastType;lastRelSel=s.lastRelSel;undoStack=s.undoStack;redoStack=s.redoStack;lastSnap=s.lastSnap;
+  hist=s.hist;hi=s.hi;lastType=s.lastType;lastDomain=s.lastDomain;lastRelSel=s.lastRelSel;undoStack=s.undoStack;redoStack=s.redoStack;lastSnap=s.lastSnap;
   Object.assign(ix,s.ix);
   focusId=null;focusLinkId=null;linkEnds=null;hoverEdge=null;hoverId=null;editing=false;overlay=null;searchHL=null;pathMode=false;
   $('#panel').classList.remove('open');document.body.classList.remove('panel');

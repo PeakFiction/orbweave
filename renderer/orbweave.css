@@ -558,3 +558,19 @@ body.nofile #eadg{display:none!important}
 #docsview .dt td:first-child{color:var(--ink);width:28%}
 #docsview .dvfoot{display:flex;justify-content:space-between;gap:10px;padding:10px 22px;border-top:1px solid var(--line)}
 @media (max-width:760px){#docsview .dvbox{grid-template-columns:1fr;grid-template-rows:auto 1fr}#docsview .dvnav{max-height:34vh;border-right:0;border-bottom:1px solid var(--line)}}
+
+/* ---- Enterprise: domains ---- */
+.dsub{margin:8px 8px 2px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+.fchip.dchip{font-weight:600}
+.badge.dom{color:var(--c);border-color:var(--c);background:rgba(255,255,255,.04)}
+.pillf.dpill{display:inline-flex;align-items:center;gap:6px}
+.pillf.dpill i.dot{width:8px;height:8px}
+.bar .sepv{display:inline-block;width:1px;height:18px;background:var(--line2);margin:0 4px;align-self:center}
+/* ---- one-click reverse of a connection ---- */
+.revrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 12px}
+.btn.rev,.x.rev{color:#9ec0ff}
+.btn.rev{border-color:rgba(122,162,255,.5)}
+.btn.rev:hover,.x.rev:hover{background:rgba(122,162,255,.18);color:#fff}
+.crow button.cdir{border:0;cursor:pointer;font-family:inherit}
+.crow button.cdir:hover{outline:2px solid rgba(255,255,255,.45);outline-offset:1px}
+.prow .x.rev{margin:0 4px}

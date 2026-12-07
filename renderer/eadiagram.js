@@ -76,18 +76,23 @@ function eaLayout(){
   for(const it of items)put(it.e,it.x,it.y,0,it.e.id);
   /* parentless, childless entries: one labelled bank per category */
   let by=pk.h+(pk.h?60:0);
-  const groups=new Map();
-  for(const e of loose){if(!groups.has(e.type))groups.set(e.type,[]);groups.get(e.type).push(e);}
-  const bankItems=[...groups.entries()].map(([ty,list])=>{
+  /* ...grouped by domain first (Business, Application, Data, Technology), then by category inside it */
+  const groups=new Map(),DOMS=EA.DOMAINS.map(d=>d[0]).concat('');
+  for(const e of loose){const k=(e.domain||'')+'|'+e.type;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e);}
+  const typeIdx=id=>{const i=types.findIndex(t=>t.id===id);return i<0?1e6:i;};
+  const bankItems=[...groups.entries()].sort(([a],[b])=>{const [da,ta]=a.split('|'),[db,tb]=b.split('|');return DOMS.indexOf(da)-DOMS.indexOf(db)||typeIdx(ta)-typeIdx(tb);}).map(([k,list])=>{
+    const [dom,ty]=[k.slice(0,k.indexOf('|')),k.slice(k.indexOf('|')+1)];
     list.sort(byName);
     const cols=Math.max(1,Math.min(10,Math.ceil(Math.sqrt(list.length*.9)))),rows=Math.ceil(list.length/cols);
-    const tp=typeById.get(ty)||types[0]||FALLBACK_TYPE;
-    return {list,cols,tp,w:cols*(EA_CW+EA_G)-EA_G+2*EA_PAD,h:EA_HEAD+EA_PAD*.6+rows*(EA_CH+EA_G)-EA_G+EA_PAD};
+    const tp=typeById.get(ty)||(ty===''?domainType(dom||'business'):(types[0]||FALLBACK_TYPE));
+    const dn=dom?EA.DOMAIN[dom].name:'No domain';
+    const title=ty===''?`${dn} · No category`:`${dom?dn+' · ':''}${eaPlural(tp.name||'Other')}`;
+    return {list,cols,tp:dom&&ty===''?Object.assign({},tp,{color:EA.DOMAIN[dom].color}):(ty===''?Object.assign({},tp,{color:'#a8b3cf'}):tp),title,w:cols*(EA_CW+EA_G)-EA_G+2*EA_PAD,h:EA_HEAD+EA_PAD*.6+rows*(EA_CH+EA_G)-EA_G+EA_PAD};
   });
   const bp=eaShelf(bankItems,Math.max(maxW,EA_CW*4),34);
   for(const b of bankItems){
     const x=b.x,y=by+b.y;
-    boxes.push({e:null,x,y,w:b.w,h:b.h,depth:0,title:eaPlural(b.tp.name||'Other'),color:b.tp.color,n:b.list.length,bank:true});
+    boxes.push({e:null,x,y,w:b.w,h:b.h,depth:0,title:b.title,color:b.tp.color,n:b.list.length,bank:true});
     b.list.forEach((e,i)=>{
       const cx=x+EA_PAD+(i%b.cols)*(EA_CW+EA_G),cy=y+EA_HEAD+EA_PAD*.6+Math.floor(i/b.cols)*(EA_CH+EA_G);
       top.set(e.id,e.id);lay.set(e.id,{x:cx+EA_CW/2,y:cy+EA_CH/2,w:EA_CW,h:EA_CH,box:false,depth:1,tx:cx,ty:cy,bank:true});
@@ -125,7 +130,7 @@ function eaNested(a,b){
 }
 function eaSig(){
   const p=eaParents(),s=[entries.length,derived.edges.length];
-  for(const e of entries){const w=p.get(e.id);s.push(e.id+(e.vis?'1':'0')+(w?w.id:'')+e.type+e.name);}
+  for(const e of entries){const w=p.get(e.id);s.push(e.id+(e.vis?'1':'0')+(w?w.id:'')+e.type+'|'+(e.domain||'')+e.name);}
   return s.join('\u0001');
 }
 function eaEnsureLayout(force){

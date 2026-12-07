@@ -3,7 +3,7 @@
    ORBWEAVE enterprise architecture (UI): ArchiMate mapping, model check, matrix, layers, import/export
    Logic lives in ea.js (pure). This file only draws and wires it into the app.
    ===================================================================== */
-const EA_ENTRY_COLS=['ArchiMate type','Layer','Owner','TOGAF state','ADM phase'];
+const EA_ENTRY_COLS=['Domain','ArchiMate type','Layer','Owner','TOGAF state','ADM phase'];
 const EA_LINK_COLS=['ArchiMate relationship','ArchiMate check'];
 const eaEl=e=>EA.elOf(e,typeById);
 const eaInfo=(owner,link)=>EA.linkInfo(owner,link,byId,typeById,relById);
@@ -12,7 +12,7 @@ const eaPlateauLabel=k=>(EA.PLATEAUS.find(p=>p[0]===k)||['',''])[1];
 const EA_STATUS_TEXT={ok:'Allowed','invalid':'Not allowed by ArchiMate','unmapped-rel':'Connection type not mapped to ArchiMate','unmapped-el':'An end has no ArchiMate type'};
 const relLabel=k=>EA.RELS[k]?EA.RELS[k].label:k;
 const elLabel=k=>EA.ELEMENTS[k]?EA.ELEMENTS[k].label:'(no type)';
-function eaEntryCols(e){const d=EA.ELEMENTS[eaEl(e)];return [d?d.label:'',d?EA.LAYER[d.layer].name:'',e.owner||'',eaPlateauLabel(e.plateau),e.adm?EA.admLabel(e.adm):''];}
+function eaEntryCols(e){const d=EA.ELEMENTS[eaEl(e)];return [e.domain?EA.DOMAIN[e.domain].name:'',d?d.label:'',d?EA.LAYER[d.layer].name:'',e.owner||'',eaPlateauLabel(e.plateau),e.adm?EA.admLabel(e.adm):''];}
 function eaLinkCols(e,l){const i=eaInfo(e,l);return [i.relKey?(i.relKey+(i.rev?' (reversed)':'')):'',EA_STATUS_TEXT[i.status]+(i.status==='invalid'?': '+elLabel(i.src)+' to '+elLabel(i.tgt):'')];}
 
 /* ---------------- ArchiMate-style icons (small, in the notation's spirit) ---------------- */
@@ -66,6 +66,7 @@ function eaIcon(el,color,w=24,h=18){
 /* ---------------- mode switch + HUD ---------------- */
 function eaApplyMode(){
   document.body.classList.toggle('ea-on',!!eaCfg.on);
+  if(!eaCfg.on&&/^dom:/.test(String(activeLens)))activeLens='all';
   const bs=$('#brand span');if(bs)bs.textContent=eaCfg.on?'enterprise':'your map';
   const b=$('#seg button[data-v="layers"]');if(b)b.hidden=!eaCfg.on;
   if(!eaCfg.on&&viewMode==='layers')setView('map');
@@ -87,6 +88,7 @@ $('#counts').addEventListener('click',ev=>{if(ev.target.closest('[data-ea-check]
 function eaFactRows(e){
   if(!eaCfg.on)return [];
   const el=eaEl(e),d=EA.ELEMENTS[el],rows=[];
+  rows.push(['Domain',e.domain?`<i class="dot" style="--c:${EA.DOMAIN[e.domain].color}"></i> ${esc(EA.DOMAIN[e.domain].name)}`:'<span class="muted">not set</span>']);
   rows.push(['ArchiMate',d?`${esc(d.label)} · ${esc(EA.LAYER[d.layer].name)}`:'<span class="muted">not mapped</span>']);
   if(e.owner)rows.push(['Owner',esc(e.owner)]);
   if(e.plateau)rows.push(['TOGAF state',esc(eaPlateauLabel(e.plateau))]);
@@ -97,6 +99,7 @@ function eaFactRows(e){
 function eaBadges(e){
   if(!eaCfg.on)return [];
   const out=[],el=eaEl(e);
+  if(e.domain)out.push(`<span class="badge dom" style="--c:${EA.DOMAIN[e.domain].color}">${esc(EA.DOMAIN[e.domain].name)}</span>`);else out.push('<span class="badge warn" title="Every entry needs a domain. Open the editor and pick one.">No domain</span>');
   if(!el)out.push('<span class="badge">No ArchiMate type</span>');
   if(e.plateau)out.push(`<span class="badge plan">${esc(eaPlateauLabel(e.plateau))}</span>`);
   if(!EA.isRetired(e)){
@@ -215,8 +218,10 @@ function eaSettingsHTML(){
   const cfg=eaCfg,a=EA.audit(eaModelNow());
   const catRows=types.map(t=>{
     const n=entries.filter(e=>e.type===t.id).length,cur=t.ea&&t.ea.el,d=EA.ELEMENTS[cur];
-    return `<tr><td>${shapeSVG(t.shape,t.color,20)} <b>${esc(t.name)}</b> <span class="muted">${n}</span></td><td><select class="f" data-eatype="${esc(t.id)}">${eaElementOptions(cur,'Not mapped')}</select></td><td class="muted small">${d?esc(EA.LAYER[d.layer].name):''}</td></tr>`;
-  }).join('')||'<tr><td colspan="3" class="muted">No categories yet.</td></tr>';
+    const own=EA.domKey(t.domain),auto=EA.domainOfEl(cur);
+    const dopt=`<option value="" ${own?'':'selected'}>${auto?'Same as the element ('+esc(EA.DOMAIN[auto].name)+')':'Any domain'}</option>`+EA.DOMAINS.map(([k,nm])=>`<option value="${k}" ${own===k?'selected':''}>${esc(nm)}</option>`).join('');
+    return `<tr><td>${shapeSVG(t.shape,t.color,20)} <b>${esc(t.name)}</b> <span class="muted">${n}</span></td><td><select class="f" data-eatype="${esc(t.id)}">${eaElementOptions(cur,'Not mapped')}</select></td><td><select class="f" data-eadom="${esc(t.id)}">${dopt}</select></td><td class="muted small">${d?esc(EA.LAYER[d.layer].name):''}</td></tr>`;
+  }).join('')||'<tr><td colspan="4" class="muted">No categories yet.</td></tr>';
   const rc=new Map();for(const x of derived.edges)if(x.kind==='link')rc.set(x.rel,(rc.get(x.rel)||0)+1);
   const bad=new Map();for(const i of a.invalid)bad.set(i.rel.id,(bad.get(i.rel.id)||0)+1);
   const relRows=relations.map(r=>{
@@ -244,10 +249,10 @@ function eaSettingsHTML(){
       <li>Use <b>Layers</b> at the top to read the whole model without the tangle, and <b>＋</b> there to add things in place.</li>
       <li>Open <b>Index → Model check</b> to see anything ArchiMate would not allow, and fix whole groups at once.</li></ol></div>
     <div class="card"><h4>Category → ArchiMate element</h4>
-      <p class="muted small" style="margin-top:0">Every entry in a category gets its element type from here. One entry can override it in its own Architecture section.</p>
-      <table class="eatbl"><thead><tr><th>Category</th><th>ArchiMate element</th><th>Layer</th></tr></thead><tbody>${catRows}</tbody></table>
+      <p class="muted small" style="margin-top:0">Every entry in a category gets its element type from here. One entry can override it in its own Architecture section. A category sits inside one domain; entries can also have a domain and no category at all.</p>
+      <table class="eatbl"><thead><tr><th>Category</th><th>ArchiMate element</th><th>Domain</th><th>Layer</th></tr></thead><tbody>${catRows}</tbody></table>
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-earecolor="1" ${EA_UI.recolor?'checked':''}> When I pick an element, also give the category that layer’s colour and the matching shape</label>
-      <div class="btnrow"><button class="btn" data-eaact="suggest">Suggest from category names</button><button class="btn" data-eaact="recolor">Colour mapped categories by layer</button></div></div>
+      <div class="btnrow"><button class="btn" data-eaact="suggest">Suggest from category names</button><button class="btn" data-eaact="recolor">Colour mapped categories by layer</button><button class="btn" data-eaact="filldom">Fill in missing entry domains${a.noDomain.length?' ('+a.noDomain.length+')':''}</button></div></div>
     <div class="card"><h4>Connection type → ArchiMate relationship</h4>
       <p class="muted small" style="margin-top:0">Direction matters. ArchiMate relationships run from source to target, and the connection is checked in that direction.</p>
       <table class="eatbl"><thead><tr><th>Connection type</th><th>ArchiMate relationship</th><th></th><th>Check</th></tr></thead><tbody>${relRows}</tbody></table>
@@ -282,12 +287,14 @@ $('#modal').addEventListener('change',ev=>{
   if(ds.eaon){
     eaCfg.on=t.checked;
     if(eaCfg.on&&!types.some(x=>x.ea&&x.ea.el)){const n=eaSuggestAll();if(n)toast(`Suggested an ArchiMate type for ${n} categor${n===1?'y':'ies'}. Check them below.`,{ms:6000});}
+    if(eaCfg.on){const nd=EA.fillDomains(eaModelNow());if(nd)toast(`Gave ${nd} entr${nd===1?'y':'ies'} a domain from its category. Check the ones still marked “No domain”.`,{ms:6000});}
     if(eaCfg.on&&!relations.some(x=>x.ea&&x.ea.rel)){const b=relById.get('related');if(b&&!b.ea)b.ea={rel:'Association',rev:false};}
     done();return;}
   if(ds.eastrict){eaCfg.strict=t.checked;commit();return;}
   if(ds.eastale){const v=Math.round(+t.value);if(Number.isFinite(v)){eaCfg.staleDays=Math.max(30,Math.min(3650,v));commit();renderHud();}return;}
   if(ds.earecolor){EA_UI.recolor=t.checked;return;}
   if(ds.eatype){const ty=typeById.get(ds.eatype);if(!ty)return;ty.ea=t.value?{el:t.value}:undefined;if(t.value&&EA_UI.recolor)eaStyle(ty,t.value);done();return;}
+  if(ds.eadom){const ty=typeById.get(ds.eadom);if(!ty)return;if(t.value)ty.domain=t.value;else delete ty.domain;done();return;}
   if(ds.earel){const r=relById.get(ds.earel);if(!r)return;r.ea=t.value?{rel:t.value,rev:!!(r.ea&&r.ea.rev)}:undefined;done();return;}
   if(ds.earev){const r=relById.get(ds.earev);if(r&&r.ea){r.ea.rev=t.checked;done();}return;}
 });
@@ -305,6 +312,7 @@ $('#modal').addEventListener('click',ev=>{
     case 'tour':closeModal();startTutorial({mode:'enterprise'});break;
     case 'docs':openDocs('ent-overview');break;
     case 'suggest':{const n=eaSuggestAll();toast(n?`Suggested ${n} mapping${n===1?'':'s'}.`:'Nothing more to suggest from the names.',{ms:3000});done();break;}
+    case 'filldom':{const n=EA.fillDomains(eaModelNow());toast(n?`Gave ${n} entr${n===1?'y':'ies'} a domain.`:'Nothing more can be worked out from the categories. Open an entry and pick its domain.',{ms:4200});done();break;}
     case 'recolor':for(const t of types)if(t.ea&&t.ea.el)eaStyle(t,t.ea.el);done();break;
     case 'starterconn':{
       const add=EA.starterConnections(eaModelNow());
@@ -328,12 +336,13 @@ function eaIndexTabs(){
   return `<button class="tab ${ix.tab==='check'?'on':''}" data-tab="check">Model check</button><button class="tab ${ix.tab==='matrix'?'on':''}" data-tab="matrix">Matrix</button>`;
 }
 function eaIndexBar(){return '';}
-const EA_FILTERS=[['noowner','No owner'],['nolife','No lifecycle'],['stale','Review overdue'],['unreviewed','Never reviewed'],['unmapped','No ArchiMate type'],['invalid','Has a connection not allowed']];
+const EA_FILTERS=[['noowner','No owner'],['nolife','No lifecycle'],['stale','Review overdue'],['unreviewed','Never reviewed'],['nodomain','No domain'],['unmapped','No ArchiMate type'],['invalid','Has a connection not allowed']];
 const ixFilters=()=>eaCfg.on?IX_FILTERS.concat(EA_FILTERS):IX_FILTERS;
 function eaPass(e){
   if(!eaCfg.on)return undefined;
   const f=ix.filter;
   if(!EA_FILTERS.some(x=>x[0]===f))return undefined;
+  if(f==='nodomain')return !e.domain;
   if(f==='unmapped')return !eaEl(e);
   if(EA.isRetired(e)&&f!=='invalid')return false;
   if(f==='noowner')return !String(e.owner||'').trim();
@@ -365,9 +374,10 @@ function eaCheckHTML(){
   return `<div class="eachk">
     <div class="eastats">${stat(mapped+' / '+a.entries,'entries have an ArchiMate type',mapped===a.entries?'good':'')}${stat(a.ok+' / '+a.links,'connections allowed',a.ok===a.links&&a.links?'good':'')}${stat(a.invalid.length,'not allowed',a.invalid.length?'bad':'good')}${stat(a.unmappedLinks,'cannot be checked (unmapped)',a.unmappedLinks?'warn':'good')}</div>
     <div class="eaby">${layers||'<span class="muted">No entries have an ArchiMate type yet.</span>'}</div>
+    <div class="eaby" style="margin-top:6px">${EA.DOMAINS.map(([k,n,c])=>`<span class="pillf" style="border-color:${c}"><i class="dot" style="--c:${c}"></i> ${esc(n)} domain ${a.byDomain[k]||0}</span>`).join(' ')}${a.noDomain.length?` <span class="pillf warnl">${a.noDomain.length} without a domain</span> <button class="btn sm" data-eaact3="filldom">Fill in from categories</button>`:''}</div>
     ${a.unmappedCats.length||a.unmappedRels.length?`<h4>Not mapped yet</h4><div class="muted small">${a.unmappedCats.length?'Categories: '+a.unmappedCats.map(t=>`<b>${esc(t.name)}</b>`).join(', ')+'. ':''}${a.unmappedRels.length?'Connection types: '+a.unmappedRels.map(t=>`<b>${esc(t.name)}</b>`).join(', ')+'. ':''} <button class="btn sm" data-ea-open="1">Map them in Settings</button></div>`:''}
     <h4>Connections ArchiMate does not allow</h4>${gHTML}
-    <h4>Governance</h4><div class="eafl">${fl('noowner',a.noOwner.length,'No owner')}${fl('nolife',a.noLifecycle.length,'No lifecycle status')}${fl('unreviewed',a.neverReviewed.length,'Never reviewed')}${fl('stale',a.stale.length,'Review overdue (>'+eaCfg.staleDays+' days)')}${fl('unmapped',a.unmappedEntries.length,'No ArchiMate type')}</div>
+    <h4>Governance</h4><div class="eafl">${fl('noowner',a.noOwner.length,'No owner')}${fl('nolife',a.noLifecycle.length,'No lifecycle status')}${fl('unreviewed',a.neverReviewed.length,'Never reviewed')}${fl('stale',a.stale.length,'Review overdue (>'+eaCfg.staleDays+' days)')}${fl('nodomain',a.noDomain.length,'No domain')}${fl('unmapped',a.unmappedEntries.length,'No ArchiMate type')}</div>
     <div class="muted small" style="margin-top:6px">Retired and archived entries are left out of the owner, lifecycle and review checks. ${a.orphans.length} entr${a.orphans.length===1?'y has':'ies have'} no connections.</div>
   </div>`;
 }
@@ -419,6 +429,7 @@ $('#index').addEventListener('change',ev=>{
 $('#index').addEventListener('input',ev=>{if(ev.target.id==='mx-q'){EA_MX.q=ev.target.value;const p=ev.target.selectionStart;renderIndexBody();const n=$('#mx-q');if(n){n.focus();try{n.setSelectionRange(p,p);}catch(_){}}}});
 $('#index').addEventListener('click',ev=>{
   if(ev.target.closest('[data-ea-open]')){openSettings('ea');return;}
+  const fd=ev.target.closest('[data-eaact3]');if(fd){const n=EA.fillDomains(eaModelNow());toast(n?`Gave ${n} entr${n===1?'y':'ies'} a domain.`:'Nothing more can be worked out from the categories. Open an entry and pick its domain.',{ms:4200});if(n){derive();commit();renderIndex();}return;}
   const xb=ev.target.closest('[data-eaact2]');if(xb){xb.dataset.eaact2==='export'?eaExportFlow():eaImportFlow();return;}
   const f=ev.target.closest('[data-eaflt]');if(f&&!f.disabled){ix.tab='entries';ix.filter=f.dataset.eaflt;ix.type=null;ix.q='';renderIndex();return;}
   const g=ev.target.closest('[data-eagfix]');
@@ -473,6 +484,7 @@ function renderLayers(){
       let key='',title='';
       if(EA_LV.group==='parent'){const p=parent.get(e.id);key=p?p.id:'';title=p?label(p):'(not part of anything)';}
       else if(EA_LV.group==='category'){key=e.type;title=T(e).name;}
+      else if(EA_LV.group==='domain'){key=e.domain||'';title=e.domain?EA.DOMAIN[e.domain].name:'(no domain)';}
       else{key='';title='';}
       if(!clusters.has(key))clusters.set(key,{key,title,items:[],p:EA_LV.group==='parent'?parent.get(e.id):null});
       clusters.get(key).items.push(e);
@@ -488,8 +500,14 @@ function renderLayers(){
     }).join('');
     lanes.push(`<section class="ealane" style="--c:${L.color}"><div class="ealh"><i class="dot" style="--c:${L.color}"></i><b>${esc(L.name)}</b><span class="muted small">${items.length}</span>${eaAddButtons(L.id,'')}</div>${cHTML}</section>`);
   }
+  const untyped=entries.filter(e=>!eaEl(e)&&(!q||e.name.toLowerCase().includes(q)||e.full.toLowerCase().includes(q)));
+  if(untyped.length){
+    total+=untyped.length;
+    const cards=untyped.sort((a,b)=>label(a).localeCompare(label(b))).map(e=>{if(shown>=CAP)return '';shown++;const dc=e.domain?EA.DOMAIN[e.domain].color:'#a8b3cf';return `<button class="eacard" data-go="${e.id}" style="--c:${dc}" title="No ArchiMate type yet${e.domain?' · '+esc(EA.DOMAIN[e.domain].name)+' domain':''}"><i class="dot" style="--c:${dc}"></i><span class="n">${esc(label(e))}</span></button>`;}).join('');
+    lanes.push(`<section class="ealane" style="--c:#a8b3cf"><div class="ealh"><i class="dot" style="--c:#a8b3cf"></i><b>No ArchiMate type yet</b><span class="muted small">${untyped.length}</span></div><div class="eacl"><div class="eacards">${cards}</div></div></section>`);
+  }
   const bar=`<div class="bar" style="padding-bottom:6px"><b style="font-size:16px;margin-right:8px">Layers</b><input id="lv-q" placeholder="Filter by name or by what it is part of…" value="${esc(EA_LV.q)}" autocomplete="off">
-    <select id="lv-g" class="f" style="max-width:230px"><option value="parent" ${EA_LV.group==='parent'?'selected':''}>Group by what it is part of</option><option value="category" ${EA_LV.group==='category'?'selected':''}>Group by category</option><option value="none" ${EA_LV.group==='none'?'selected':''}>No grouping</option></select>
+    <select id="lv-g" class="f" style="max-width:230px"><option value="parent" ${EA_LV.group==='parent'?'selected':''}>Group by what it is part of</option><option value="category" ${EA_LV.group==='category'?'selected':''}>Group by category</option><option value="domain" ${EA_LV.group==='domain'?'selected':''}>Group by domain</option><option value="none" ${EA_LV.group==='none'?'selected':''}>No grouping</option></select>
     <label class="chk small"><input type="checkbox" id="lv-r" ${EA_LV.hideRetired?'checked':''}> hide retired</label></div>`;
   el.innerHTML=bar+`<div class="scroll" id="lv-body">${lanes.join('')||'<div class="empty">No entries have an ArchiMate type yet. Map your categories in Settings, Enterprise.</div>'}${shown<total?`<div class="muted small" style="padding:10px">Showing ${shown} of ${total}. Filter to see the rest.</div>`:''}</div>`;
 }
@@ -519,7 +537,7 @@ async function eaQuickAdd(typeId,parentId){
   const name=await askText('New '+(t?t.name:'entry'),parent?`It will be added inside “${label(parent)}”.`:'Type its name. You can fill in the rest later.','');
   if(!name||!name.trim())return;
   if(entries.some(e=>e.type===typeId&&e.name.trim().toLowerCase()===name.trim().toLowerCase())){toast('There is already one with that name.',{warn:true});return;}
-  const n=await addEntry({name:name.trim(),type:typeId},{focus:false});
+  const n=await addEntry({name:name.trim(),type:typeId,domain:(parent&&parent.domain)||''},{focus:false});
   if(!n)return;
   if(parent){
     const r=relations.find(x=>x.ea&&!x.sym&&(x.ea.rel==='Aggregation'||x.ea.rel==='Composition'));

@@ -4,7 +4,7 @@
    ===================================================================== */
 
 /* ---------------- Index view ---------------- */
-const ix={tab:'entries',q:'',type:null,filter:'all',sort:'name',asc:true,rel:''};
+const ix={tab:'entries',q:'',type:null,dom:null,filter:'all',sort:'name',asc:true,rel:''};
 const IX_FILTERS=[['all','All'],['starred','★ Starred'],['unsure','Not sure yet'],['orphan','No connections'],['nodesc','No description'],['recent','Edited this week']];
 function setView(v){
   viewMode=v;
@@ -17,7 +17,8 @@ function setView(v){
 $('#seg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)setView(b.dataset.v);});
 function openIndexWith(q){ix.q=q;ix.tab='entries';setView('index');}
 function ixPass(e){
-  if(ix.type&&e.type!==ix.type)return false;
+  if(ix.type){if(ix.type==='_nocat'){if(e.type!=='')return false;}else if(e.type!==ix.type)return false;}
+  if(eaCfg.on&&ix.dom&&(e.domain||'_none')!==ix.dom)return false;
   const ep=eaPass(e);if(ep!==undefined)return ep;
   switch(ix.filter){
     case 'starred':return e.starred;
@@ -35,7 +36,8 @@ function renderIndex(){
   let bar='';
   if(ix.tab==='entries'){
     bar=`<div class="bar"><input id="ix-q" placeholder="Filter the list… (also #tag, type:person)" value="${esc(ix.q)}" autocomplete="off">
-      ${types.map(t=>`<button class="pillf ${ix.type===t.id?'on':''}" data-ixtype="${esc(t.id)}" style="${ix.type===t.id?`border-color:${t.color}`:''}">${esc(t.name)}</button>`).join('')}</div>
+      ${eaCfg.on?EA.DOMAINS.map(([k,n,c])=>`<button class="pillf dpill ${ix.dom===k?'on':''}" data-ixdom="${k}" style="${ix.dom===k?`border-color:${c}`:''}"><i class="dot" style="--c:${c}"></i>${esc(n)}</button>`).join('')+'<span class="sepv"></span>':''}
+      ${types.map(t=>`<button class="pillf ${ix.type===t.id?'on':''}" data-ixtype="${esc(t.id)}" style="${ix.type===t.id?`border-color:${t.color}`:''}">${esc(t.name)}</button>`).join('')}${eaCfg.on&&entries.some(e=>e.type==='')?`<button class="pillf ${ix.type==='_nocat'?'on':''}" data-ixtype="_nocat">No category</button>`:''}</div>
       <div class="bar" style="padding-top:0">${ixFilters().map(([k,n])=>`<button class="pillf ${ix.filter===k?'on':''}" data-ixf="${k}">${n}</button>`).join('')}
       <span style="margin-left:auto">${eaCfg.on?'<button class="btn sm" data-eaact2="import">Import ArchiMate XML</button> <button class="btn sm" data-eaact2="export">Export ArchiMate XML</button> ':''}<button class="btn sm" data-ixexp="entries">Export CSV</button></span></div>`;
   }else if(ix.tab==='check'||ix.tab==='matrix'){
@@ -63,13 +65,13 @@ function renderIndexBody(){
   list=list.filter(ixPass);
   if(!ix.q.trim()){
     const dir=ix.asc?1:-1;
-    const key={name:e=>label(e).toLowerCase(),type:e=>T(e).name.toLowerCase()+label(e).toLowerCase(),conn:e=>e.deg,edited:e=>e.updated,full:e=>e.full.toLowerCase()}[ix.sort]||(e=>label(e).toLowerCase());
+    const key={name:e=>label(e).toLowerCase(),type:e=>T(e).name.toLowerCase()+label(e).toLowerCase(),dom:e=>(e.domain||'~')+label(e).toLowerCase(),conn:e=>e.deg,edited:e=>e.updated,full:e=>e.full.toLowerCase()}[ix.sort]||(e=>label(e).toLowerCase());
     list.sort((a,b)=>{const x=key(a),y=key(b);return (x<y?-1:x>y?1:0)*dir;});
   }
   const th=(k,n)=>`<th data-sort="${k}">${n}${ix.sort===k?(ix.asc?' ▴':' ▾'):''}</th>`;
-  body.innerHTML=list.length?`<table class="ix"><thead><tr>${th('name','Name')}${th('full','Full name')}${th('type','Category')}<th>Summary</th>${th('conn','Connections')}${th('edited','Edited')}</tr></thead><tbody>${list.map(e=>{
+  body.innerHTML=list.length?`<table class="ix"><thead><tr>${th('name','Name')}${th('full','Full name')}${eaCfg.on?th('dom','Domain'):''}${th('type','Category')}<th>Summary</th>${th('conn','Connections')}${th('edited','Edited')}</tr></thead><tbody>${list.map(e=>{
     const u=imgURL(e.image),sm=(e.summary||e.desc).replace(/\s+/g,' ').trim();
-    return `<tr class="r" data-id="${e.id}"><td class="nmc">${u?`<img class="thumb" src="${esc(u)}" alt="">`:`<i class="dot" style="--c:${nodeColor(e)}"></i> `}${esc(label(e))}${e.starred?' <span style="color:#ffd166">★</span>':''}</td><td>${esc(e.full)}</td><td style="color:${nodeColor(e)}">${esc(T(e).name)}</td><td class="muted">${esc(sm.length>120?sm.slice(0,119)+'…':sm)}</td><td>${e.deg}</td><td class="muted">${esc(ago(e.updated))}</td></tr>`;}).join('')}</tbody></table>`:(entries.length?'<div class="empty">Nothing matches.</div>':'<div class="empty">Nothing here yet. Add your first entry with the bar at the bottom.</div>');
+    return `<tr class="r" data-id="${e.id}"><td class="nmc">${u?`<img class="thumb" src="${esc(u)}" alt="">`:`<i class="dot" style="--c:${nodeColor(e)}"></i> `}${esc(label(e))}${e.starred?' <span style="color:#ffd166">★</span>':''}</td><td>${esc(e.full)}</td>${eaCfg.on?`<td style="color:${e.domain?EA.DOMAIN[e.domain].color:'#a8b3cf'}">${e.domain?esc(EA.DOMAIN[e.domain].name):'<span class="warnl">none</span>'}</td>`:''}<td style="color:${nodeColor(e)}">${e.type===''?'<span class="muted">—</span>':esc(T(e).name)}</td><td class="muted">${esc(sm.length>120?sm.slice(0,119)+'…':sm)}</td><td>${e.deg}</td><td class="muted">${esc(ago(e.updated))}</td></tr>`;}).join('')}</tbody></table>`:(entries.length?'<div class="empty">Nothing matches.</div>':'<div class="empty">Nothing here yet. Add your first entry with the bar at the bottom.</div>');
 }
 $('#index').addEventListener('input',ev=>{
   if(ev.target.id==='ix-q'){ix.q=ev.target.value;renderIndexBody();}
@@ -78,6 +80,7 @@ $('#index').addEventListener('input',ev=>{
 $('#index').addEventListener('click',ev=>{
   const g=ev.target.closest('[data-go]');if(g){ev.stopPropagation();focus(g.dataset.go);return;}
   const t=ev.target.closest('[data-tab]');if(t){ix.tab=t.dataset.tab;renderIndex();return;}
+  const dm=ev.target.closest('[data-ixdom]');if(dm){ix.dom=ix.dom===dm.dataset.ixdom?null:dm.dataset.ixdom;renderIndex();return;}
   const ty=ev.target.closest('[data-ixtype]');if(ty){ix.type=ix.type===ty.dataset.ixtype?null:ty.dataset.ixtype;renderIndex();return;}
   const f=ev.target.closest('[data-ixf]');if(f){ix.filter=f.dataset.ixf;renderIndex();return;}
   const ex=ev.target.closest('[data-ixexp]');if(ex){ex.dataset.ixexp==='links'?exportLinksCSV():exportEntriesCSV();return;}
@@ -205,6 +208,7 @@ function renderSettings(){
     }else{
       body=`<div class="mb">${side}
       <div class="scroll"><label class="l" style="margin-top:6px">Name</label><input class="f" id="t-name" value="${esc(t.name)}" autocomplete="off">
+      ${eaCfg.on?`<label class="l" for="t-domain">Domain</label><select class="f" id="t-domain" style="max-width:320px"><option value="">${EA.domainOfEl(t.ea&&t.ea.el)?'Same as its ArchiMate element ('+esc(EA.DOMAIN[EA.domainOfEl(t.ea.el)].name)+')':'Any domain'}</option>${EA.DOMAINS.map(([k,n])=>`<option value="${k}" ${EA.domKey(t.domain)===k?'selected':''}>${esc(n)}</option>`).join('')}</select><div class="muted small" style="margin-top:4px">A category sits inside one domain. Entries in it take that domain.</div>`:''}
       <label class="l">Colour</label>${swatchesHTML(t.color,'data-tcolor')}
       <label class="l">Shape on the map</label><div class="shapes">${SHAPES.map(s=>`<button class="shp ${t.shape===s?'on':''}" data-tshape="${s}" title="${s}">${shapeSVG(s,t.color)}</button>`).join('')}</div>
       <label class="l">Symbol inside the shape <span class="muted" style="text-transform:none;letter-spacing:0">(optional: 1–2 characters or an emoji)</span></label><input class="f" id="t-glyph" maxlength="2" style="width:90px" value="${esc(t.glyph)}" autocomplete="off">
@@ -239,6 +243,8 @@ function renderSettings(){
     }else{
       const ck=(id,attr,checked,text,color)=>`<label class="chk"><input type="checkbox" id="${id}" ${attr} ${checked?'checked':''}> ${color?`<i class="dot" style="--c:${color}"></i>`:''}${text}</label>`;
       body=`<div class="mb">${side}<div class="scroll"><label class="l" style="margin-top:6px">View name</label><input class="f" id="v-name" value="${esc(v.name)}" autocomplete="off">
+      ${eaCfg.on?`<label class="l">Domains to show</label>
+      <div class="opts vlist">${EA.DOMAINS.map(([k,n,c])=>ck('vd-'+k,`data-vdom="${k}"`,!(v.hiddenDomains||[]).includes(k),esc(n),c)).join('')}${ck('vd-none','data-vdom="_none"',!(v.hiddenDomains||[]).includes('_none'),'No domain','#a8b3cf')}</div>`:''}
       <label class="l">Categories to show</label>
       <div class="opts vlist">${types.length?types.map(t=>ck('vt-'+t.id,`data-vtype="${esc(t.id)}"`,!v.hiddenTypes.includes(t.id),esc(t.name),t.color)).join(''):'<span class="muted small">No categories yet.</span>'}</div>
       <label class="l">Connections to show</label>
@@ -296,6 +302,7 @@ $('#modal').addEventListener('input',ev=>{
   if(SET.tab==='views'){
     if(!vw)return;
     if(t.id==='v-name')vw.name=t.value||'View';
+    else if(t.dataset.vdom){const h=new Set(vw.hiddenDomains||[]);t.checked?h.delete(t.dataset.vdom):h.add(t.dataset.vdom);if(h.size)vw.hiddenDomains=[...h];else delete vw.hiddenDomains;}
     else if(t.dataset.vtype){const h=new Set(vw.hiddenTypes);t.checked?h.delete(t.dataset.vtype):h.add(t.dataset.vtype);vw.hiddenTypes=[...h];}
     else if(t.dataset.vrel){const h=new Set(vw.hiddenRels);t.checked?h.delete(t.dataset.vrel):h.add(t.dataset.vrel);vw.hiddenRels=[...h];}
     else if(t.dataset.vmentions)vw.mentions=t.checked;
@@ -306,7 +313,8 @@ $('#modal').addEventListener('input',ev=>{
     lensChanged(vw);rerenderKeepingFocus();return;
   }
   if(SET.tab==='types'&&ty){
-    if(t.id==='t-name')ty.name=t.value||'Category';
+    if(t.id==='t-domain'){if(t.value)ty.domain=t.value;else delete ty.domain;}
+    else if(t.id==='t-name')ty.name=t.value||'Category';
     else if(t.id==='t-glyph')ty.glyph=t.value;
     else if(t.classList.contains('fl')){ty.fields[+t.closest('.frow').dataset.i].label=t.value;refreshAfterSchema();return;}
     else if(t.classList.contains('fo')){ty.fields[+t.closest('.frow').dataset.i].options=t.value;refreshAfterSchema();return;}
@@ -371,10 +379,11 @@ $('#modal').addEventListener('click',ev=>{
   if((b=q('[data-fdel]'))&&fh){fh.fields.splice(+b.dataset.fdel,1);fdone();return;}
   if((b=q('[data-fmv]'))&&fh){const [i,d]=b.dataset.fmv.split(':').map(Number),c=i+d;if(c>=0&&c<fh.fields.length){[fh.fields[i],fh.fields[c]]=[fh.fields[c],fh.fields[i]];fdone();}return;}
   if(q('[data-deltype]')&&ty){
-    const n=entries.filter(e=>e.type===ty.id).length,dest=types.find(x=>x.id!==ty.id);
-    if(n&&!dest){toast('This is your only category and it has entries. Make another category first, or delete the entries.',{warn:true,ms:6000});return;}
-    if(!confirm(n?`Delete “${ty.name}”? Its ${n} entr${n===1?'y':'ies'} will move to “${dest.name}”.`:`Delete the category “${ty.name}”?`))return;
-    for(const e of entries)if(e.type===ty.id)e.type=dest.id;
+    const n=entries.filter(e=>e.type===ty.id).length,dest=eaCfg.on?null:types.find(x=>x.id!==ty.id);
+    if(n&&!dest&&!eaCfg.on){toast('This is your only category and it has entries. Make another category first, or delete the entries.',{warn:true,ms:6000});return;}
+    if(!confirm(n?(dest?`Delete “${ty.name}”? Its ${n} entr${n===1?'y':'ies'} will move to “${dest.name}”.`:`Delete “${ty.name}”? Its ${n} entr${n===1?'y':'ies'} will have no category and keep their domain.`):`Delete the category “${ty.name}”?`))return;
+    if(!dest){const cd=EA.catDomain(ty);for(const e of entries)if(e.type===ty.id){e.type='';if(!e.domain&&cd)e.domain=cd;}}
+    else for(const e of entries)if(e.type===ty.id)e.type=dest.id;
     types=types.filter(x=>x.id!==ty.id);typeById=new Map(types.map(x=>[x.id,x]));hidden.delete(ty.id);
     if(ix.type===ty.id)ix.type=null;if(lastType===ty.id)lastType='';
     SET.selType=types[0]?types[0].id:null;derive();renderSettings();refreshAfterSchema();return;
@@ -445,7 +454,7 @@ function cmdUpdate(){
   searchHL=new Set(all.map(e=>e.id));cmdRes=all.slice(0,7);
   if(cmdSel>=cmdRes.length)cmdSel=0;
   const f=parseQuery(q),exact=entries.some(o=>o.name.trim().toLowerCase()===q.trim().toLowerCase());
-  const canCreate=!exact&&f.text&&!f.tags.length&&!f.type&&!f.status;
+  const canCreate=!exact&&f.text&&!f.tags.length&&!f.type&&!f.status&&!f.domain;
   cmdList.innerHTML=cmdRes.map((o,i)=>`<button class="row ${i===cmdSel?'sel':''}" data-i="${i}" style="--c:${nodeColor(o)}"><i class="dot"></i><span>${esc(label(o))}</span><span class="s">${esc(o.full||o.summary||'')}</span><span class="k">${esc(T(o).name)}</span></button>`).join('')+(canCreate?createRow(q.trim(),'mkentry'):'')||'<div class="mk">No match.</div>';
   cmdList.hidden=false;need=true;
 }

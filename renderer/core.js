@@ -29,9 +29,9 @@ let eaCfg=EA.normCfg();   // enterprise-architecture settings saved in the file 
 let byId=new Map(),typeById=new Map(),relById=new Map();
 let focusId=null,hoverId=null,editing=false,searchHL=null,overlay=null,viewMode='map';
 let focusLinkId=null,linkEnds=null,hoverEdge=null; /* a clicked line (connection) on the map */
-const hidden=new Set(),relOff=new Set();
+const hidden=new Set(),relOff=new Set(),hiddenDom=new Set();   // hiddenDom: domains switched off in the filter (Enterprise mode); '_none' = entries without a domain
 let onlyStarred=false,activeLens='all',viewMinImp=0,viewTags=[];
-let lastType='',lastRelSel='related|f';
+let lastType='',lastDomain='',lastRelSel='related|f';
 let practice=false,tourOn=false;   // true while the practice map (tutorial) is showing: nothing is saved
 let alpha=0,need=true;
 let derived={edges:[],adj:new Map(),ed:new Map(),matchers:[]};
@@ -78,9 +78,10 @@ const normField=f=>({key:String(f.key||uid('f')),label:String(f.label||'Field'),
 const eaT=x=>{const el=EA.elKey(x&&x.el);return el?{el}:undefined;};
 const eaR=x=>{const rel=EA.relKey(x&&x.rel);return rel?{rel,rev:!!x.rev}:undefined;};
 const normType=t=>({id:String(t.id||uid('t')),name:String(t.name||'Category'),color:/^#[0-9a-f]{6}$/i.test(t.color||'')?t.color:PALETTE[0],
-  shape:SHAPES.includes(t.shape)?t.shape:'circle',glyph:String(t.glyph||'').slice(0,2),fields:Array.isArray(t.fields)?t.fields.map(normField):[],ea:eaT(t.ea)});
+  shape:SHAPES.includes(t.shape)?t.shape:'circle',glyph:String(t.glyph||'').slice(0,2),fields:Array.isArray(t.fields)?t.fields.map(normField):[],ea:eaT(t.ea),...(EA.domKey(t.domain)?{domain:EA.domKey(t.domain)}:{})});
 const normLens=l=>({id:String(l.id||uid('v')),name:String(l.name||'View').slice(0,60),hiddenTypes:arr(l.hiddenTypes),hiddenRels:arr(l.hiddenRels),
-  mentions:l.mentions!==false,starred:!!l.starred,minImp:Math.max(0,Math.min(3,Math.round(+l.minImp||0))),tags:arr(l.tags).map(x=>x.toLowerCase())});
+  mentions:l.mentions!==false,starred:!!l.starred,minImp:Math.max(0,Math.min(3,Math.round(+l.minImp||0))),tags:arr(l.tags).map(x=>x.toLowerCase()),
+  ...(arr(l.hiddenDomains).filter(d=>d==='_none'||EA.domKey(d)).length?{hiddenDomains:arr(l.hiddenDomains).filter(d=>d==='_none'||EA.domKey(d))}:{})});
 function normRel(r){
   const sym=!!r.sym,name=String(r.name||'is related to');
   return {id:String(r.id||uid('r')),name,inverse:sym?name:String(r.inverse||''),color:/^#[0-9a-f]{6}$/i.test(r.color||'')?r.color:'#a8b3cf',flow:!!r.flow,sym,
@@ -123,7 +124,7 @@ function linkCell(l,r,label){
 function mk(o){
   const x=Number(o.x),y=Number(o.y);
   return {
-    id:String(o.id||uid()),type:String(o.type||lastType||(types[0]&&types[0].id)||''),
+    id:String(o.id||uid()),type:(o.type===''&&EA.domKey(o.domain))?'':String(o.type||lastType||(types[0]&&types[0].id)||''),   // an Enterprise entry may have a domain and no category
     name:String(o.name??''),full:String(o.full??''),aliases:arr(o.aliases),summary:String(o.summary??''),desc:String(o.desc??''),
     status:String(o.status??''),conf:o.conf==='verified'||o.conf==='unsure'?o.conf:'',
     importance:Math.max(0,Math.min(3,Math.round(+o.importance||0))),
@@ -135,7 +136,7 @@ function mk(o){
       note:String(l.note??l.label??''),d:normLinkD(l),xid:l.xid?String(l.xid):undefined,...(Number(l.t)>0?{t:Math.round(Number(l.t))}:{})})):[],
     image:o.image&&o.image.file?{file:String(o.image.file)}:null,
     noauto:!!o.noauto,pinned:!!o.pinned,starred:!!o.starred,
-    owner:String(o.owner??''),eaEl:EA.elKey(o.eaEl),plateau:EA.PLATEAUS.some(p=>p[0]===o.plateau)?o.plateau:'',adm:EA.ADM_PHASES.some(p=>p[0]===o.adm)?o.adm:'',xid:o.xid?String(o.xid):undefined,
+    owner:String(o.owner??''),domain:EA.domKey(o.domain),eaEl:EA.elKey(o.eaEl),plateau:EA.PLATEAUS.some(p=>p[0]===o.plateau)?o.plateau:'',adm:EA.ADM_PHASES.some(p=>p[0]===o.adm)?o.adm:'',xid:o.xid?String(o.xid):undefined,
     x:Number.isFinite(x)?x:undefined,y:Number.isFinite(y)?y:undefined,vx:0,vy:0,r:9,deg:0,vis:true,visDeg:0,
     created:+o.created||Date.now(),updated:+o.updated||Date.now(),mentionIds:new Set()
   };
@@ -181,6 +182,8 @@ function loadData(d){
   entries=raw.map(mk);
   choices=normChoices(d.choices);
   eaCfg=EA.normCfg(d.ea);
+  /* Enterprise files: every entry belongs to a domain. Work it out from its category or ArchiMate element when a file predates domains. */
+  if(eaCfg.on)EA.fillDomains({types,entries});
   /* files from before per-connection details: give a connection type the standard details if it moved things or already holds some */
   const had=new Set(rawRels.filter(r=>Array.isArray(r.fields)).map(r=>String(r.id)));
   const usedBy=new Set();for(const e of entries)for(const l of e.links)if(Object.keys(l.d).length)usedBy.add(l.rel);
@@ -190,7 +193,7 @@ function loadData(d){
 const ser=e=>({id:e.id,type:e.type,name:e.name,full:e.full,aliases:e.aliases,summary:e.summary,desc:e.desc,status:e.status,conf:e.conf,
   importance:e.importance,classification:e.classification,source:e.source,reviewed:e.reviewed,where:e.where,contact:e.contact,urls:e.urls,
   tags:e.tags,custom:e.custom,links:e.links,image:e.image,noauto:e.noauto,pinned:e.pinned,starred:e.starred,
-  owner:e.owner||undefined,eaEl:e.eaEl||undefined,plateau:e.plateau||undefined,adm:e.adm||undefined,xid:e.xid,
+  owner:e.owner||undefined,domain:e.domain||undefined,eaEl:e.eaEl||undefined,plateau:e.plateau||undefined,adm:e.adm||undefined,xid:e.xid,
   x:Math.round(eaSavedPos(e,'x'))||0,y:Math.round(eaSavedPos(e,'y'))||0,created:e.created,updated:e.updated});
 function serialize(){return {app:'orbweave',v:1,savedAt:new Date().toISOString(),types,relations,lenses,choices,ea:eaCfg,entries:entries.map(ser)};}
 
@@ -208,7 +211,14 @@ function addConnectionType(name,inverse,{sym=false,flow=false}={}){
   relations.push(r);relById.set(r.id,r);return r;
 }
 
-const T=e=>typeById.get(e.type)||types[0]||FALLBACK_TYPE;
+/* what an entry looks like and is called: its category; an Enterprise entry with no category takes its domain's look; otherwise the first category (as always) */
+const domainType=d=>({id:'',name:EA.DOMAIN[d].name,color:EA.DOMAIN[d].color,shape:'square',glyph:'',fields:[],domainOnly:true});
+const _domTypes={};
+function T(e){
+  const t=typeById.get(e.type);if(t)return t;
+  if(e.type==='')return (eaCfg.on&&e.domain)?(_domTypes[e.domain]||(_domTypes[e.domain]=domainType(e.domain))):FALLBACK_TYPE;
+  return types[0]||FALLBACK_TYPE;
+}
 const invName=r=>r.sym?r.name:(r.inverse||('the other end of “'+r.name+'”'));
 const label=e=>e.name.trim()||'(untitled)';
 const R=id=>relById.get(id)||relById.get('related');
@@ -281,8 +291,9 @@ function derive(){
   need=true;
 }
 const relVisible=x=>x.kind==='mention'?!relOff.has('_mention'):!relOff.has(x.rel);
+const domShown=e=>!eaCfg.on||!hiddenDom.size||!hiddenDom.has(e.domain||'_none');
 function recomputeVis(){
-  for(const e of entries){e.vis=!hidden.has(e.type)&&(e.id===focusId||(linkEnds&&linkEnds.includes(e.id))||((!onlyStarred||e.starred)&&e.importance>=viewMinImp&&(!viewTags.length||e.tags.some(t=>viewTags.includes(t.toLowerCase())))));e.visDeg=0;}
+  for(const e of entries){e.vis=!hidden.has(e.type)&&domShown(e)&&(e.id===focusId||(linkEnds&&linkEnds.includes(e.id))||((!onlyStarred||e.starred)&&e.importance>=viewMinImp&&(!viewTags.length||e.tags.some(t=>viewTags.includes(t.toLowerCase())))));e.visDeg=0;}
   for(const x of derived.edges){
     const A=byId.get(x.a),B=byId.get(x.b);
     x.vis=A.vis&&B.vis&&relVisible(x);
@@ -295,23 +306,25 @@ function recomputeVis(){
 
 /* ---------------- search ---------------- */
 function parseQuery(q){
-  const f={text:'',tags:[],type:null,status:null};const words=[];
+  const f={text:'',tags:[],type:null,status:null,domain:null};const words=[];
   for(const tok of q.trim().split(/\s+/)){
     if(!tok)continue;
     if(tok[0]==='#'&&tok.length>1)f.tags.push(tok.slice(1).toLowerCase());
     else if(/^type:/i.test(tok)&&tok.length>5)f.type=tok.slice(5).toLowerCase();
     else if(/^status:/i.test(tok)&&tok.length>7)f.status=tok.slice(7).toLowerCase();
+    else if(/^domain:/i.test(tok)&&tok.length>7)f.domain=tok.slice(7).toLowerCase();
     else words.push(tok);
   }
   f.text=words.join(' ').toLowerCase();return f;
 }
 function searchEntries(q,{exclude=null,limit=8}={}){
   const f=parseQuery(q),qq=f.text,out=[];
-  const hasFilter=f.tags.length||f.type||f.status;
+  const hasFilter=f.tags.length||f.type||f.status||f.domain;
   for(const e of entries){
     if(exclude&&exclude.has(e.id))continue;
     if(f.type){const t=T(e);if(!(t.id.toLowerCase()===f.type||t.name.toLowerCase().startsWith(f.type)))continue;}
     if(f.status&&!e.status.toLowerCase().includes(f.status))continue;
+    if(f.domain&&!(e.domain&&EA.DOMAIN[e.domain].name.toLowerCase().startsWith(f.domain)))continue;
     if(f.tags.length&&!f.tags.every(t=>e.tags.some(x=>x.toLowerCase()===t)))continue;
     const n=e.name.toLowerCase();let s=0;
     if(!qq)s=hasFilter?5:1;

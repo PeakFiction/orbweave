@@ -7,13 +7,14 @@ A private, offline map for anything you want to understand and connect: people, 
 When you create a new file, Orbweave asks which mode to start in and shows a live preview of each. The choice is stored in the file, so it always reopens the way you made it. You can switch a file later in Settings > Enterprise; nothing you made is lost.
 
 - **Classic**: the free-floating map described below. A new file starts empty.
-- **Enterprise**: your application architecture as a diagram you can read, in ArchiMate 3.2 and TOGAF terms. Boxes sit inside boxes ("is part of") instead of a tangle of lines. A new file starts with seven ArchiMate-mapped categories and seven connection types. Connections are checked against the ArchiMate relationship table (flagged, or refused in strict mode). Adds a Layers view, Model check and Matrix tabs in the Index, TOGAF plateau and ADM phase fields, an all-connections list, and ArchiMate Model Exchange File (XML) import and export. The diagram itself is not part of the exchange file, and nothing is encrypted in it.
+- **Enterprise**: your application architecture as a diagram you can read, in ArchiMate 3.2 and TOGAF terms. Boxes sit inside boxes ("is part of") instead of a tangle of lines. A new file starts with seven ArchiMate-mapped categories and seven connection types. Connections are checked against the ArchiMate relationship table (flagged, or refused in strict mode). Every entry belongs to one of four domains (Business, Application, Data, Technology), with a domain filter, a built-in view per domain, and entries that may have a domain but no category. Adds a Layers view, Model check and Matrix tabs in the Index, TOGAF plateau and ADM phase fields, an all-connections list, and ArchiMate Model Exchange File (XML) import and export. The diagram itself is not part of the exchange file, and nothing is encrypted in it.
 
 Files made by earlier versions of Orbweave open in Classic.
 
 ## Tutorials and documentation
 
 - **Two short tutorials**, one per mode (seven steps each, on a practice model that is never saved). Each pops up the first time you open a file of that kind. Replay either from the start screen, the Help menu, or Settings > Tutorial & help.
+- **One-click reverse**: a connection entered the wrong way round is flipped with a single click (both modes). Its type, details and note stay as they were.
 - **Built-in documentation**: searchable, in the app (the `?` button, Help > Documentation), covering both modes, every setting, files, shortcuts and troubleshooting. A standalone copy is [`docs/documentation.html`](docs/documentation.html), generated from the same text with `node tools/build-docs.js`.
 
 ## Classic mode

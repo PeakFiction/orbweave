@@ -115,7 +115,15 @@ const DOCS=[
 <h3>Details on a connection</h3>
 <p>Every connection type has its own list of details to fill in. A field is one of: short text, long text, number, date, a choice from a list, or another entry. A “feeds data to” type might record what moves, how often, the communication type, what it goes through, the data format and requirements. Add, rename, reorder and remove fields in Settings → Connections; the presets save typing. Details show on the connection, in the Index and in the CSV export.</p>
 <h3>Clicking a line</h3>
-<p>Click any line to open the connection itself: both ends, the type, every detail and a note, all editable on the spot. The type can be changed there too.</p>`},
+<p>Click any line to open the connection itself: both ends, the type, every detail and a note, all editable on the spot. The type can be changed there too.</p>
+<h3>Reversing a connection</h3>
+<p>Made it the wrong way round? One click flips it, so “A sends data to B” becomes “B sends data to A”, and nothing else changes: the type, every detail and the note stay as they were. There are three places to click:</p>
+<ul>
+<li><b>⇄ Reverse direction</b> in the connection panel, under the two ends;</li>
+<li>the <b>⇄</b> button on a row in an entry’s connection list, and in the pair view;</li>
+<li>the <b>direction arrow</b> on a row in the all-connections list.</li>
+</ul>
+<p>A type that reads the same both ways (works with) has no direction, so there is nothing to reverse. If the other entry already has the same type of connection back, Orbweave refuses rather than create a duplicate. In Enterprise mode, a reversal ArchiMate does not allow is refused in strict mode and allowed with a warning otherwise. <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> undoes it.</p>`},
 
 {id:'categories',group:'classic',mode:'both',title:'Categories',html:`
 <p>A category says what kind of thing an entry is. Classic files start with none: you make the ones you need in <b>Settings → Categories</b>, or when the bar first asks. Each category has:</p>
@@ -124,7 +132,7 @@ const DOCS=[
 <li>its own <b>extra fields</b>, from the same kinds as connection details (for example a Person might have Role and Email, a Project a Deadline);</li>
 <li>quick-start suggestions (Person, Group, Project, Task, Idea, Document, and more) you can add in one click.</li>
 </ul>
-<p>Deleting a category moves its entries to another category; Orbweave asks first, and refuses if it is your only category and has entries. The same page edits the two shared lists, <b>Status</b> and <b>Privacy label</b>: add, reorder, sort, delete or reset them. Choice fields everywhere open a searchable list, and you can add a new choice straight from the dropdown.</p>
+<p>In Enterprise mode a category also sits inside one <b>domain</b> (<a href="#" data-doc="ent-domains">Domains</a>), and entries do not need a category at all. Deleting a category moves its entries to another category; Orbweave asks first, and refuses if it is your only category and has entries. The same page edits the two shared lists, <b>Status</b> and <b>Privacy label</b>: add, reorder, sort, delete or reset them. Choice fields everywhere open a searchable list, and you can add a new choice straight from the dropdown.</p>
 <div class="tip">Settings changes are not saved until you press <b>Save changes</b> at the bottom. <b>Revert changes</b> puts everything back as it was when you opened Settings, and closing with unsaved changes asks first.</div>`},
 
 {id:'views',group:'classic',mode:'both',title:'Views',html:`
@@ -166,11 +174,31 @@ const DOCS=[
 <li>the map becomes a <b>diagram</b>: things that are part of something are drawn inside it (<a href="#" data-doc="ent-diagram">Reading the diagram</a>);</li>
 <li>every connection is <b>checked</b> against the ArchiMate relationship table; ones it does not allow are flagged, or refused in strict mode (<a href="#" data-doc="ent-check">Model check</a>);</li>
 <li>lines use ArchiMate <b>notation</b> (dashed with an arrowhead for flow, solid for triggering, and so on);</li>
+<li>every entry sits in one of four <b>domains</b>: Business, Application, Data, Technology (<a href="#" data-doc="ent-domains">Domains</a>);</li>
 <li>you get <b>Layers</b>, a <b>Matrix</b>, governance flags (owner, lifecycle, review dates) and TOGAF tags;</li>
 <li>you can <b>export and import</b> the standard ArchiMate Model Exchange File (<a href="#" data-doc="ent-exchange">Exchange file</a>).</li>
 </ul>
 <p>Nothing here needs code. The mapping is two tables in <b>Settings → Enterprise</b> (<a href="#" data-doc="ent-mapping">Mapping</a>), and you can add your own categories and connection types in the same place.</p>
 <p>The ArchiMate relationship rules come from the open-source Archi project (MIT licence, see NOTICE.txt in the app folder). “ArchiMate” and “TOGAF” are registered trademarks of The Open Group; Orbweave is not affiliated with or endorsed by them, and its TOGAF tags are a convenience for sorting your own model, not an official mapping.</p>`},
+
+{id:'ent-domains',group:'enterprise',mode:'enterprise',title:'Domains',html:`
+<p>Every entry in Enterprise mode belongs to exactly one of four <b>domains</b>: <b>Business</b>, <b>Application</b>, <b>Data</b> and <b>Technology</b>. They are the four architecture domains of TOGAF. A domain sits <i>above</i> a category: the domain says which part of the architecture an entry belongs to, the category says what kind of thing it is inside it. Domains exist only in Enterprise mode; a Classic file has none.</p>
+<h3>Where a domain comes from</h3>
+<ul>
+<li>Pick it when you create an entry. The first time Orbweave asks; after that new entries start in the same domain, and you can change it in the editor (the <b>Domain</b> row at the top).</li>
+<li>A category can be tied to a domain in <b>Settings → Enterprise</b> (or on the category itself). Entries created in it take that domain. If you leave it open, the category follows its ArchiMate element: Capability and Business Process are Business, Application Component is Application, Data Object is Data, Node and Device are Technology. A Grouping has no domain of its own.</li>
+<li>Files from before domains, and ArchiMate files you import, are filled in the same way. Whatever cannot be worked out is flagged <b>No domain</b> in the Model check, with a button that fills in every gap it can.</li>
+</ul>
+<h3>No category</h3>
+<p>An entry may have a domain and no category. It shows in the diagram under “<i>Domain</i> · No category”, in the sidebar under <b>No category</b>, and as “—” in the Index. Deleting a category leaves its entries without one and keeps their domain.</p>
+<h3>Filtering and views</h3>
+<ul>
+<li>The <b>Domains</b> chips at the top of the sidebar hide and show a whole domain, with counts.</li>
+<li>Four built-in views, <b>Business domain</b>, <b>Application domain</b>, <b>Data domain</b> and <b>Technology domain</b>, show one domain only. Your own views can hide domains too (<b>Settings → Views</b>).</li>
+<li>The sidebar groups categories under their domain. The Index has a domain pill row and a Domain column, and Layers can group by domain.</li>
+<li>In search, <code>domain:data</code> finds every entry in the Data domain.</li>
+</ul>
+<p>The domain is saved in the file and travels in the exchange file as an Orbweave property.</p>`},
 
 {id:'ent-diagram',group:'enterprise',mode:'enterprise',title:'Reading the diagram',html:`
 <p>With Enterprise mode on, <b>Map</b> shows a diagram. Under the Map tab, the small bar has <b>Diagram</b>, <b>Free</b> and a <b>Links</b> toggle.</p>

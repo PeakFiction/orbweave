@@ -173,7 +173,7 @@ async function load() {
   // survives save and load, CSV carries the EA columns
   const ser = JSON.parse(JSON.stringify(ev('serialize()'))); ev('window.__s=' + JSON.stringify(ser)); ev('loadData(window.__s);derive();');
   assert(ev('eaCfg.on') && ev("relById.get('part').ea.rev") && ev("types[0].ea.el") === 'Capability');
-  assert.strictEqual(ev("EA_ENTRY_COLS.join('|')"), 'ArchiMate type|Layer|Owner|TOGAF state|ADM phase');
+  assert.strictEqual(ev("EA_ENTRY_COLS.join('|')"), 'Domain|ArchiMate type|Layer|Owner|TOGAF state|ADM phase');
 
   await sleep(400);
   assert.strictEqual(errors.length, 0, errors.join('\n'));

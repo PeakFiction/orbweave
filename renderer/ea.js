@@ -116,6 +116,28 @@
   }
   const admLabel = k => (ADM_PHASES.find(p => p[0] === k) || [k, k])[1];
 
+  /* ---------------- domains: the four architecture domains, one level above categories ----------------
+     Every entry in Enterprise mode belongs to one domain; its category is optional.
+     A category belongs to a domain too (its own setting, else the domain of its ArchiMate element). */
+  const DOMAINS = [['business', 'Business', '#ffd166'], ['application', 'Application', '#4cc9f0'], ['data', 'Data', '#b79cff'], ['technology', 'Technology', '#9ad06b']];
+  const DOMAIN = Object.fromEntries(DOMAINS.map(d => [d[0], { id: d[0], name: d[1], color: d[2] }]));
+  const domKey = k => (typeof k === 'string' && DOMAIN[k]) ? k : '';
+  function domainOfEl(el) {
+    const d = ELEMENTS[el]; if (!d) return '';
+    if (el === 'DataObject') return 'data';
+    return { strategy: 'business', business: 'business', application: 'application', technology: 'technology', physical: 'technology' }[d.layer] || '';
+  }
+  const catDomain = t => (t && (domKey(t.domain) || domainOfEl(t.ea && t.ea.el))) || '';
+  /* the domain an entry would get if none was set: from its category, else from its own ArchiMate element */
+  const suggestDomain = (e, typeById) => domKey(e && e.domain) || catDomain(typeById && typeById.get && typeById.get(e && e.type)) || domainOfEl(e && e.eaEl);
+  /* give every entry that has no domain the one it can be worked out from; returns how many were set (changes the model it is given) */
+  function fillDomains(model) {
+    const tb = new Map((model.types || []).map(t => [t.id, t]));
+    let n = 0;
+    for (const e of model.entries || []) if (!domKey(e.domain)) { const d = suggestDomain(e, tb); if (d) { e.domain = d; n++; } }
+    return n;
+  }
+
   /* ---------------- config / small normalisers ---------------- */
   function normCfg(c) {
     c = c && typeof c === 'object' ? c : {};
@@ -156,11 +178,12 @@
     const types = model.types || [], rels = model.relations || [], entries = model.entries || [];
     const cfg = normCfg(model.ea), typeById = idx(types), relById = idx(rels), byId = idx(entries);
     const res = { cfg, entries: entries.length, byLayer: {}, byEl: {}, unmappedCats: [], unmappedRels: [], unmappedEntries: [],
-      links: 0, ok: 0, invalid: [], unmappedLinks: 0, noOwner: [], noLifecycle: [], stale: [], neverReviewed: [], orphans: [] };
+      links: 0, ok: 0, invalid: [], unmappedLinks: 0, noOwner: [], noLifecycle: [], stale: [], neverReviewed: [], orphans: [], noDomain: [], byDomain: {} };
     const catCount = new Map();
     for (const e of entries) {
       const el = elOf(e, typeById);
       catCount.set(e.type, (catCount.get(e.type) || 0) + 1);
+      if (domKey(e.domain)) res.byDomain[e.domain] = (res.byDomain[e.domain] || 0) + 1; else res.noDomain.push(e);
       if (!el) { res.unmappedEntries.push(e); continue; }
       const L = ELEMENTS[el].layer;
       res.byLayer[L] = (res.byLayer[L] || 0) + 1; res.byEl[el] = (res.byEl[el] || 0) + 1;
@@ -229,7 +252,7 @@
       const props = [['Orbweave category', t.name || ''], ['Lifecycle', e.status], ['Owner', e.owner], ['Last reviewed', e.reviewed], ['Privacy label', e.classification],
         ['Confidence', e.conf], ['Source', e.source], ['Full name', e.full], ['Also called', (e.aliases || []).join('; ')], ['Summary', e.desc ? e.summary : ''], ['Where', e.where],
         ['Contact', e.contact], ['Tags', (e.tags || []).join('; ')], ['TOGAF state', (PLATEAUS.find(p => p[0] === e.plateau) || [0, ''])[1]],
-        ['TOGAF ADM phase', e.adm ? admLabel(e.adm) : ''], ['TOGAF domain', togafDomain(el)]];
+        ['TOGAF ADM phase', e.adm ? admLabel(e.adm) : ''], ['TOGAF domain', togafDomain(el)], ['Orbweave domain', domKey(e.domain) ? DOMAIN[e.domain].name : '']];
       for (const f of t.fields || []) props.push([f.label, String((e.custom && e.custom[f.key]) || '')]);
       for (const u of e.urls || []) props.push([u.label || 'Link', u.url]);
       const doc = (e.desc || e.summary || '').trim();
@@ -366,7 +389,7 @@
 
   const PROP_TO_FIELD = { lifecycle: 'status', status: 'status', owner: 'owner', 'last reviewed': 'reviewed', 'privacy label': 'classification', confidence: 'conf',
     source: 'source', 'full name': 'full', summary: 'summary', where: 'where', contact: 'contact' };
-  const SKIP_PROPS = new Set(['orbweave category', 'blueprint category', 'togaf domain', 'togaf state', 'togaf adm phase', 'also called', 'tags']);
+  const SKIP_PROPS = new Set(['orbweave category', 'orbweave domain', 'blueprint category', 'togaf domain', 'togaf state', 'togaf adm phase', 'also called', 'tags']);
 
   /* merge a parsed exchange file into a plain model; returns { model, stats } and never deletes anything */
   function mergeImport(model, parsed, ctx) {
@@ -384,6 +407,7 @@
       if (t) return t;
       const d = ELEMENTS[key];
       t = { id: uid('t'), name: d.label, color: d.color, shape: d.shape, glyph: '', fields: [], ea: { el: key } };
+      if (domainOfEl(key)) t.domain = domainOfEl(key);
       out.types.push(t); stats.categoriesAdded++; return t;
     };
     const relFor = (key, directed) => {
@@ -410,6 +434,8 @@
         out.entries.push(e); byXid.set(x.id, e); stats.added++;
       } else { stats.updated++; e.updated = now; }
       e.name = x.name || e.name; if (x.doc) e.desc = x.doc;
+      { const dp = x.props.find(q => q[0].trim().toLowerCase() === 'orbweave domain'); const dn = dp && DOMAINS.find(z => z[1].toLowerCase() === dp[1].trim().toLowerCase() || z[0] === dp[1].trim().toLowerCase());
+        if (dn) e.domain = dn[0]; else if (!domKey(e.domain)) e.domain = domainOfEl(x.type) || e.domain; }
       const tt = out.types.find(z => z.id === e.type) || t;
       for (const [k, v] of x.props) {
         const lk = k.trim().toLowerCase();
@@ -474,10 +500,10 @@
   const suggestElement = name => { const n = String(name || '').trim(); const h = NAME_HINTS.find(x => x[0].test(n)); return h ? h[1] : ''; };
 
   // Lookups keyed by text that can come from a file: no inherited keys ('__proto__', 'constructor', ...)
-  for (const o of [LAYER, ELEMENTS, RELS, LETTER, REL_FIELDS, ASPECT_SHAPE, PROP_TO_FIELD]) Object.setPrototypeOf(o, null);
+  for (const o of [LAYER, ELEMENTS, RELS, LETTER, REL_FIELDS, ASPECT_SHAPE, PROP_TO_FIELD, DOMAIN]) Object.setPrototypeOf(o, null);
 
   const api = { VERSION: '3.2', LAYERS, LAYER, ELEMENTS, EL_LIST, RELS, REL_ORDER, LETTER, REL_FIELDS, ACCESS_MODES, ADM_PHASES, PLATEAUS,
-    legalLetters, legalRels, isLegal, togafDomain, suggestedPhases, admLabel, normCfg, elKey, relKey, elOf, isRetired, linkInfo, audit, parseDate,
+    legalLetters, legalRels, isLegal, togafDomain, suggestedPhases, admLabel, DOMAINS, DOMAIN, domKey, domainOfEl, catDomain, suggestDomain, fillDomains, normCfg, elKey, relKey, elOf, isRetired, linkInfo, audit, parseDate,
     toExchangeXML, parseXML, parseExchange, mergeImport, starterConnections, suggestElement, ASPECT_SHAPE };
   if (typeof module === 'object' && module.exports) module.exports = api; else g.EA = api;
 })(typeof window !== 'undefined' ? window : globalThis);
